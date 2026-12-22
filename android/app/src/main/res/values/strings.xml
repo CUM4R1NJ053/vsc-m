@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">VSC Mobile AHP</string>
+    <string name="title_activity_main">VSC Mobile AHP</string>
+    <string name="package_name">io.vscmobile.ahp</string>
+    <string name="custom_url_scheme">io.vscmobile.ahp</string>
+</resources>

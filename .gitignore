@@ -1,0 +1,31 @@
+# Dependencies & build outputs
+node_modules/
+dist/
+coverage/
+*.log
+
+# Android build outputs & signing secrets
+android/app/build/
+android/build/
+android/.gradle/
+android/local.properties
+*.apk
+*.aab
+*.jks
+*.keystore
+keystore.properties
+*.vsix
+
+# Local environment & runtime data
+.env
+.env.*
+!.env.example
+host-data/
+.vsc-bridge/
+
+# Reference PDFs & local editor/test state
+*.pdf
+.playwright-mcp/
+.vscode/
+.DS_Store
+Thumbs.db

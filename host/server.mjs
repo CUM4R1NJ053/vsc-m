@@ -1,0 +1,1601 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { mkdir, readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
+import { createHost, fileResources, listen, memorySessions, shellTerminals } from '@ahpd/sdk';
+import { chatReducer } from '@microsoft/agent-host-protocol';
+
+const DEFAULT_ORIGINS = [
+  'http://localhost',
+  'http://127.0.0.1',
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'https://localhost',
+  'capacitor://localhost'
+];
+
+const STATUS_IDLE = 1;
+const STATUS_ERROR = 2;
+const STATUS_IN_PROGRESS = 8;
+const MAX_HISTORY_TURNS = 12;
+
+const DEFAULT_QUEUE_DIR =
+  process.env.AGENTE_VSC_COLA?.trim() ||
+  path.join(process.env.USERPROFILE || homedir(), '.agents', 'agente-vsc', 'cola');
+
+const DEFAULT_AUTH_FILE =
+  process.env.AHP_AUTH_FILE?.trim() ||
+  path.join(process.cwd(), '.vsc-bridge', 'host-auth.json');
+
+const DEFAULT_VSC_BRIDGE_DIR = path.join(
+  process.env.LOCALAPPDATA || path.join(homedir(), '.vsc-mobile-bridge'),
+  'vsc-mobile-bridge'
+);
+const DEFAULT_VSC_STORAGE_ROOT = process.env.APPDATA
+  ? path.join(process.env.APPDATA, 'Code', 'User', 'workspaceStorage')
+  : '';
+const DEFAULT_VSC_EXE = 'C:\\Program Files\\Microsoft VS Code\\Code.exe';
+const DEFAULT_VSC_CLI = 'C:\\Program Files\\Microsoft VS Code\\resources\\app\\out\\cli.js';
+const BLOCKED_READ_NAMES = /^(\.env(\..+)?|.*\.(jks|keystore|pem|p12|pfx)|id_rsa.*)$/i;
+
+function readInstalledVsCodeVersion() {
+  const candidates = [
+    path.join(path.dirname(DEFAULT_VSC_EXE), 'resources', 'app', 'package.json'),
+    '/Applications/Visual Studio Code.app/Contents/Resources/app/package.json',
+    '/usr/share/code/resources/app/package.json'
+  ];
+  for (const pkgPath of candidates) {
+    if (!existsSync(pkgPath)) continue;
+    try {
+      const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
+      if (typeof pkg?.version === 'string' && pkg.version.trim()) {
+        return pkg.version.trim();
+      }
+    } catch {
+      // Ignore unreadable package manifests.
+    }
+  }
+  return '';
+}
+
+function createLinkedVsCodeTerminal({ asked, workspaceDir, vscBridgeDir, pollMs = 700 }) {
+  const uri = asked.uri;
+  let title = asked.name || 'VS Code Terminal';
+  let claim = asked.claim;
+  let currentCwd = asked.cwd || workspaceDir;
+  let hasShellIntegration = false;
+  let content = [];
+  let lastOffset = 0;
+  let lastClearSeq = -1;
+  let closed = false;
+  let exitCode;
+  let offlineWarned = false;
+  let settleExit = null;
+  const gone = new Promise((resolve) => {
+    settleExit = resolve;
+  });
+
+  const appendData = (chunk) => {
+    if (!chunk || closed) return;
+    if (content.length === 0) {
+      content = [{ type: 'unclassified', value: chunk }];
+    } else {
+      const last = content[content.length - 1];
+      if (last.type === 'unclassified') {
+        const merged = last.value + chunk;
+        last.value = merged.length > 60_000 ? merged.slice(-60_000) : merged;
+      } else {
+        content = [...content, { type: 'unclassified', value: chunk }];
+      }
+    }
+    asked.emit(uri, { type: 'terminal/data', data: chunk });
+  };
+
+  let polling = false;
+  const poll = async () => {
+    if (closed || polling) return;
+    polling = true;
+    try {
+      const res = await callVsCodeBridge(workspaceDir, 'GET', '/terminal/state', undefined, {
+        bridgeDir: vscBridgeDir,
+        timeoutMs: 2500
+      });
+      if (closed) return;
+      if (!res.ok) {
+        if (!offlineWarned) {
+          offlineWarned = true;
+          appendData(
+            `[Puente VS Code no disponible: ${res.error}]\nRecarga VS Code o cambia a "PowerShell local".\n`
+          );
+        }
+        return;
+      }
+      offlineWarned = false;
+      hasShellIntegration = Boolean(res.hasShellIntegration);
+
+      if (res.cwd && typeof res.cwd === 'string' && res.cwd !== currentCwd) {
+        currentCwd = res.cwd;
+        asked.emit(uri, { type: 'terminal/cwdChanged', cwd: pathToFileURL(currentCwd).href });
+      }
+
+      const nextTitle = res.activeTerminal ? `VS Code · ${res.activeTerminal}` : 'VS Code Terminal';
+      if (nextTitle !== title) {
+        title = nextTitle;
+        asked.emit(uri, { type: 'terminal/titleChanged', title });
+      }
+
+      const clearSeq = typeof res.clearSeq === 'number' ? res.clearSeq : 0;
+      const baseOffset = typeof res.baseOffset === 'number' ? res.baseOffset : 0;
+      const text = typeof res.text === 'string' ? res.text : '';
+      const totalOffset = typeof res.totalOffset === 'number' ? res.totalOffset : baseOffset + text.length;
+
+      if (lastClearSeq === -1) {
+        lastClearSeq = clearSeq;
+        lastOffset = totalOffset;
+        if (text) {
+          appendData(text);
+        } else {
+          appendData(
+            `[Enlazado a la terminal de VS Code${res.activeTerminal ? ` · ${res.activeTerminal}` : ''}]\n`
+          );
+        }
+        return;
+      }
+
+      if (clearSeq !== lastClearSeq) {
+        lastClearSeq = clearSeq;
+        lastOffset = baseOffset;
+        content = [];
+        asked.emit(uri, { type: 'terminal/cleared' });
+      }
+
+      if (totalOffset > lastOffset) {
+        const startIdx = Math.max(0, lastOffset - baseOffset);
+        const delta = text.slice(startIdx);
+        lastOffset = totalOffset;
+        if (delta) appendData(delta);
+      }
+    } finally {
+      polling = false;
+    }
+  };
+
+  void poll();
+  const timer = setInterval(() => void poll(), pollMs);
+
+  const closeInternal = () => {
+    if (closed) return;
+    closed = true;
+    clearInterval(timer);
+    exitCode = 0;
+    asked.emit(uri, { type: 'terminal/exited', exitCode });
+    settleExit?.({ exitCode });
+  };
+
+  return {
+    uri,
+    title: () => title,
+    claim: () => claim,
+    exitCode: () => exitCode,
+    lifecycle: () =>
+      closed ? { status: 'exited', exitCode: exitCode ?? 0 } : { status: 'running' },
+    state: () => ({
+      title,
+      cwd: pathToFileURL(currentCwd).href,
+      cols: asked.cols,
+      rows: asked.rows,
+      content: [...content],
+      claim,
+      supportsCommandDetection: hasShellIntegration,
+      isPty: false,
+      lifecycle: closed ? { status: 'exited', exitCode: exitCode ?? 0 } : { status: 'running' },
+      ...(closed ? { exitCode: exitCode ?? 0 } : {})
+    }),
+    write(data) {
+      if (closed || typeof data !== 'string' || !data) return;
+      const isCtrlC = data.includes('\u0003');
+      const command = isCtrlC ? '\u0003' : data.replace(/\r?\n$/, '');
+      if (!command) return;
+      void callVsCodeBridge(
+        workspaceDir,
+        'POST',
+        '/terminal/send',
+        { command, addNewLine: !isCtrlC },
+        { bridgeDir: vscBridgeDir, timeoutMs: 4000 }
+      ).then((res) => {
+        if (!res.ok) appendData(`\n[Error enviando a VS Code: ${res.error}]\n`);
+        else setTimeout(() => void poll(), 120);
+      });
+    },
+    resize() {
+      // VS Code owns the integrated PTY dimensions.
+    },
+    clear() {
+      content = [];
+      asked.emit(uri, { type: 'terminal/cleared' });
+      void callVsCodeBridge(
+        workspaceDir,
+        'POST',
+        '/terminal/clear',
+        { clearVsCode: true },
+        { bridgeDir: vscBridgeDir, timeoutMs: 3000 }
+      ).then((res) => {
+        if (res.ok && typeof res.clearSeq === 'number') {
+          lastClearSeq = res.clearSeq;
+          lastOffset = 0;
+        }
+      });
+    },
+    setTitle(nextTitle) {
+      if (typeof nextTitle === 'string' && nextTitle.trim()) title = nextTitle.trim();
+    },
+    setClaim(nextClaim) {
+      claim = nextClaim;
+    },
+    close: closeInternal,
+    end: closeInternal,
+    waitForExit: () => gone,
+    isInAltBuffer: () => false,
+    isBracketedPasteMode: () => false,
+    hasShellIntegration: () => hasShellIntegration,
+    whenAltBuffer: () => Promise.resolve(),
+    whenScreenSettled: () => Promise.resolve()
+  };
+}
+
+function normalizeWorkspacePath(dir) {
+  return path.resolve(dir).replace(/[\\/]+$/, '').toLowerCase();
+}
+
+function getBridgeStateFile(workspaceDir, bridgeDir = DEFAULT_VSC_BRIDGE_DIR) {
+  const hash = createHash('sha1').update(normalizeWorkspacePath(workspaceDir)).digest('hex').slice(0, 16);
+  return path.join(bridgeDir, `bridge-${hash}.json`);
+}
+
+async function readBridgeInfo(workspaceDir, bridgeDir = DEFAULT_VSC_BRIDGE_DIR) {
+  const filePath = getBridgeStateFile(workspaceDir, bridgeDir);
+  if (!existsSync(filePath)) return null;
+  try {
+    const info = JSON.parse(await readFile(filePath, 'utf8'));
+    if (!info || typeof info.port !== 'number' || typeof info.token !== 'string') return null;
+    return info;
+  } catch {
+    return null;
+  }
+}
+
+async function callVsCodeBridge(workspaceDir, method, route, body, { bridgeDir = DEFAULT_VSC_BRIDGE_DIR, timeoutMs = 4000 } = {}) {
+  const info = await readBridgeInfo(workspaceDir, bridgeDir);
+  if (!info) return { ok: false, offline: true, error: 'Puente VS Code no detectado. Recarga VS Code (Ctrl+Shift+P → Developer: Reload Window).' };
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(`http://127.0.0.1:${info.port}${route}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${info.token}`,
+        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {})
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal: controller.signal
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.ok === false) {
+      return { ok: false, status: res.status, error: data.error || `Puente VS Code respondió HTTP ${res.status}` };
+    }
+    return { ...data, ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      offline: true,
+      error: err instanceof Error ? err.message : String(err)
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function decodeWorkspaceFolderUri(folderUri) {
+  if (typeof folderUri !== 'string' || !folderUri.startsWith('file:')) return '';
+  try {
+    const u = new URL(folderUri);
+    let p = decodeURIComponent(u.pathname);
+    if (/^\/[a-zA-Z]:/.test(p)) p = p.slice(1);
+    return normalizeWorkspacePath(p);
+  } catch {
+    return '';
+  }
+}
+
+async function findWorkspaceChatDir(workspaceDir, storageRoot = DEFAULT_VSC_STORAGE_ROOT) {
+  if (!storageRoot || !existsSync(storageRoot)) return null;
+  const target = normalizeWorkspacePath(workspaceDir);
+  try {
+    const dirs = await readdir(storageRoot);
+    for (const d of dirs) {
+      const wsJson = path.join(storageRoot, d, 'workspace.json');
+      if (!existsSync(wsJson)) continue;
+      const meta = JSON.parse(await readFile(wsJson, 'utf8'));
+      if (decodeWorkspaceFolderUri(meta?.folder) === target) {
+        const csDir = path.join(storageRoot, d, 'chatSessions');
+        return existsSync(csDir) ? csDir : null;
+      }
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function extractVsCodeRequest(req) {
+  const parts = Array.isArray(req?.response) ? req.response : [];
+  const responseText = parts
+    .filter((p) => p && typeof p.value === 'string')
+    .map((p) => p.value)
+    .join('');
+  const stateVal = req?.modelState?.value;
+  const errorMsg = req?.result?.errorDetails?.message || '';
+  const completed = stateVal === 1 || stateVal === 2 || stateVal === 3 || Boolean(req?.modelState?.completedAt) || Boolean(errorMsg);
+  return {
+    requestId: String(req?.requestId || ''),
+    text: String(req?.message?.text || ''),
+    modelId: typeof req?.modelId === 'string' ? req.modelId : '',
+    timestamp: typeof req?.timestamp === 'number' ? req.timestamp : Date.now(),
+    responseText,
+    completed,
+    cancelled: stateVal === 2,
+    errorMsg: errorMsg || (stateVal === 3 ? 'Error en la respuesta de VS Code.' : '')
+  };
+}
+
+export async function readLatestVsCodeChatSession(workspaceDir, storageRoot = DEFAULT_VSC_STORAGE_ROOT) {
+  const csDir = await findWorkspaceChatDir(workspaceDir, storageRoot);
+  if (!csDir) return null;
+  try {
+    const { stat } = await import('node:fs/promises');
+    const files = (await readdir(csDir)).filter((f) => f.endsWith('.json'));
+    if (files.length === 0) return null;
+    const stats = await Promise.all(
+      files.map(async (f) => {
+        const full = path.join(csDir, f);
+        const s = await stat(full);
+        return { f, full, mtimeMs: s.mtimeMs };
+      })
+    );
+    stats.sort((a, b) => b.mtimeMs - a.mtimeMs);
+
+    let chosen = null;
+    for (const candidate of stats.slice(0, 5)) {
+      const data = JSON.parse(await readFile(candidate.full, 'utf8'));
+      const reqs = Array.isArray(data?.requests) ? data.requests : [];
+      const model = data?.inputState?.selectedModel?.identifier || '';
+      if (!chosen) {
+        chosen = { file: candidate.full, mtimeMs: candidate.mtimeMs, sessionId: data?.sessionId || candidate.f, selectedModel: model, requests: reqs.map(extractVsCodeRequest) };
+      }
+      if (reqs.length > 0) {
+        return {
+          file: candidate.full,
+          mtimeMs: candidate.mtimeMs,
+          sessionId: data?.sessionId || candidate.f,
+          selectedModel: chosen.selectedModel || model,
+          requests: reqs.map(extractVsCodeRequest)
+        };
+      }
+    }
+    return chosen;
+  } catch {
+    return null;
+  }
+}
+
+function readVsCodeChatFallbackModels() {
+  const vs = readVsCodeFreeLlmSettings();
+  const base = (vs?.models || []).map((id) => ({
+    id: id.includes('/') ? id : `freellmapi/${id}`,
+    name: id.includes('/') ? id : `freellmapi/${id}`,
+    _meta: { favorite: true, vendor: 'freellmapi' }
+  }));
+  return base;
+}
+
+function resolvePort(raw) {
+  if (raw === undefined || raw === null || String(raw).trim() === '') return 8765;
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed < 0 || parsed > 65535) {
+    throw new Error(`Puerto inválido: ${raw}`);
+  }
+  return parsed;
+}
+
+function generateHostId() {
+  const digits = String(parseInt(randomBytes(4).toString('hex'), 16) % 900_000_000 + 100_000_000);
+  return `${digits.slice(0, 3)}-${digits.slice(3, 6)}-${digits.slice(6, 9)}`;
+}
+
+export async function loadOrCreateHostAuth({ authFile = DEFAULT_AUTH_FILE, envToken, rotateKey = false } = {}) {
+  const cleanEnv = typeof envToken === 'string' ? envToken.trim() : '';
+  if (cleanEnv.length > 0) {
+    return { hostId: 'ENV-CUSTOM', token: cleanEnv, source: 'env', authFile: null };
+  }
+
+  if (!rotateKey && existsSync(authFile)) {
+    try {
+      const saved = JSON.parse(await readFile(authFile, 'utf8'));
+      if (typeof saved?.token === 'string' && saved.token.trim().length >= 16) {
+        return {
+          hostId: typeof saved.hostId === 'string' ? saved.hostId : generateHostId(),
+          token: saved.token.trim(),
+          source: 'file',
+          authFile
+        };
+      }
+    } catch {
+      // Regenerate below if the auth file is unreadable/corrupt.
+    }
+  }
+
+  const created = {
+    hostId: generateHostId(),
+    token: randomBytes(24).toString('hex'),
+    createdAt: new Date().toISOString()
+  };
+  await mkdir(path.dirname(authFile), { recursive: true });
+  const tmp = `${authFile}.tmp`;
+  await writeFile(tmp, JSON.stringify(created, null, 2), { encoding: 'utf8', mode: 0o600 });
+  await rename(tmp, authFile);
+  return { ...created, source: rotateKey ? 'rotated' : 'created', authFile };
+}
+
+function stripJsonComments(text) {
+  return text.replace(/("(?:\\.|[^"\\])*")|\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g, (match, str) =>
+    str ? match : ''
+  );
+}
+
+function readVsCodeFreeLlmSettings() {
+  const appData = process.env.APPDATA;
+  if (!appData) return null;
+  const settingsPath = path.join(appData, 'Code', 'User', 'settings.json');
+  if (!existsSync(settingsPath)) return null;
+  try {
+    const raw = readFileSync(settingsPath, 'utf8');
+    const cfg = JSON.parse(stripJsonComments(raw));
+    const baseUrl = typeof cfg['freellmapi.baseUrl'] === 'string' ? cfg['freellmapi.baseUrl'].trim() : '';
+    const apiKey = typeof cfg['freellmapi.apiKey'] === 'string' ? cfg['freellmapi.apiKey'].trim() : '';
+    const models = Array.isArray(cfg['freellmapi.models'])
+      ? cfg['freellmapi.models'].filter((m) => typeof m === 'string' && m.trim().length > 0)
+      : [];
+    if (!baseUrl) return null;
+    return { baseUrl, apiKey, models, source: 'vscode-settings' };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchOpenAiModels(baseUrl, apiKey) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3000);
+  try {
+    const headers = {};
+    if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+    const res = await fetch(`${baseUrl.replace(/\/+$/, '')}/models`, {
+      headers,
+      signal: controller.signal
+    });
+    if (!res.ok) return [];
+    const data = await res.json();
+    if (!Array.isArray(data?.data)) return [];
+    return data.data
+      .map((item) => (typeof item?.id === 'string' ? item.id.trim() : ''))
+      .filter((id) => id.length > 0);
+  } catch {
+    return [];
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function mergeModelList(preferred, live, fallbackModel) {
+  const seen = new Set();
+  const out = [];
+  const push = (id, favorite) => {
+    if (!id || seen.has(id)) return;
+    seen.add(id);
+    out.push({
+      id,
+      name: id,
+      ...(favorite ? { _meta: { favorite: true } } : {})
+    });
+  };
+  for (const id of preferred) push(id, true);
+  for (const id of live) push(id, false);
+  if (out.length === 0 && fallbackModel) push(fallbackModel, true);
+  return out;
+}
+
+async function resolveOpenAiBackend(options) {
+  const explicitUrl = options.openAiBaseUrl ?? process.env.OPENAI_BASE_URL;
+  if (explicitUrl) {
+    const apiKey = options.openAiApiKey ?? process.env.OPENAI_API_KEY ?? '';
+    const defaultModel = options.openAiModel ?? process.env.OPENAI_MODEL ?? 'auto';
+    const configuredModels = Array.isArray(options.openAiModels)
+      ? options.openAiModels
+      : [defaultModel];
+    const liveModels = options.skipModelFetch ? [] : await fetchOpenAiModels(explicitUrl, apiKey);
+    return {
+      provider: 'openai-compatible',
+      displayName: 'OpenAI-compatible',
+      description: 'Streaming directo contra OPENAI_BASE_URL configurado por entorno.',
+      baseUrl: explicitUrl,
+      apiKey,
+      models: mergeModelList(configuredModels, liveModels, defaultModel)
+    };
+  }
+
+  if (options.autoDetectFreeLlm === false) return null;
+  const vsSettings = readVsCodeFreeLlmSettings();
+  if (!vsSettings) return null;
+
+  const liveModels = await fetchOpenAiModels(vsSettings.baseUrl, vsSettings.apiKey);
+  if (liveModels.length === 0 && vsSettings.models.length === 0) return null;
+  return {
+    provider: 'freellmapi',
+    displayName: 'FreeLLMAPI',
+    description: `Router local de modelos (${liveModels.length || vsSettings.models.length} disponibles desde tu config de VS Code).`,
+    baseUrl: vsSettings.baseUrl,
+    apiKey: vsSettings.apiKey,
+    models: mergeModelList(vsSettings.models, liveModels, 'auto')
+  };
+}
+
+function delay(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(signal.reason ?? new Error('aborted'));
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal.reason ?? new Error('aborted'));
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+function makeTaskId() {
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+  return `t-${stamp}-${randomBytes(3).toString('hex')}`;
+}
+
+function titleFromPrompt(text) {
+  const single = text.replace(/\s+/g, ' ').trim();
+  if (!single) return 'Nueva sesión';
+  return single.length > 44 ? `${single.slice(0, 44)}…` : single;
+}
+
+function createSafeResources() {
+  const base = fileResources();
+  return {
+    ...base,
+    async read(uri, wanted) {
+      const fileName = path.basename(decodeURIComponent(uri.split('?')[0]));
+      if (BLOCKED_READ_NAMES.test(fileName)) {
+        throw new Error(`Lectura bloqueada por seguridad: ${fileName}`);
+      }
+      return base.read(uri, wanted);
+    }
+  };
+}
+
+function buildOpenAiMessages(pastTurns, currentText) {
+  const messages = [
+    {
+      role: 'system',
+      content:
+        'Eres un asistente de desarrollo conciso y práctico. Cuando cierres una tarea o propuesta importante, resume qué cambió, por qué y cómo verificarlo.'
+    }
+  ];
+  for (const turn of pastTurns.slice(-MAX_HISTORY_TURNS)) {
+    if (turn?.message?.text) {
+      messages.push({ role: 'user', content: String(turn.message.text) });
+    }
+    const assistantText = Array.isArray(turn?.responseParts)
+      ? turn.responseParts
+          .filter((p) => p?.kind === 'markdown' && typeof p.content === 'string')
+          .map((p) => p.content)
+          .join('')
+      : '';
+    if (assistantText) {
+      messages.push({ role: 'assistant', content: assistantText });
+    }
+  }
+  messages.push({ role: 'user', content: currentText });
+  return messages;
+}
+
+async function streamOpenAiCompatible(baseUrl, apiKey, model, messages, onChunk, signal) {
+  const endpoint = `${baseUrl.replace(/\/+$/, '')}/chat/completions`;
+  const headers = { 'Content-Type': 'application/json' };
+  if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    headers,
+    signal,
+    body: JSON.stringify({
+      model: model || 'auto',
+      stream: true,
+      messages
+    })
+  });
+  if (!res.ok || !res.body) {
+    throw new Error(`Backend de modelos respondió HTTP ${res.status} (${model || 'auto'})`);
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+
+  const processLine = (line) => {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith('data:')) return false;
+    const payload = trimmed.slice(5).trim();
+    if (payload === '[DONE]') return true;
+    try {
+      const json = JSON.parse(payload);
+      const delta = json.choices?.[0]?.delta?.content;
+      if (typeof delta === 'string' && delta.length > 0) {
+        onChunk(delta);
+      }
+    } catch {
+      // Ignore non-JSON keepalive lines from proxies.
+    }
+    return false;
+  };
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) {
+        buffer += decoder.decode();
+        if (buffer.trim()) processLine(buffer);
+        break;
+      }
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop() ?? '';
+      for (const line of lines) {
+        if (processLine(line)) {
+          await reader.cancel().catch(() => undefined);
+          return;
+        }
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+async function findQueueTask(queueDir, taskId) {
+  for (const folder of ['pendientes', 'en_curso', 'completadas', 'fallidas']) {
+    const filePath = path.join(queueDir, folder, `${taskId}.json`);
+    if (existsSync(filePath)) {
+      const raw = await readFile(filePath, 'utf8');
+      return { folder, filePath, task: JSON.parse(raw) };
+    }
+  }
+  return null;
+}
+
+async function enqueueVscTask(queueDir, workspaceDir, promptText, requestedModel) {
+  const dirs = ['pendientes', 'en_curso', 'completadas', 'fallidas', 'wake'];
+  await Promise.all(dirs.map((d) => mkdir(path.join(queueDir, d), { recursive: true })));
+
+  const cleanModel =
+    typeof requestedModel === 'string' && requestedModel.trim() && requestedModel !== 'copilot-worker'
+      ? requestedModel.trim()
+      : null;
+  const trimmedPrompt = promptText.trim();
+  const descripcion = cleanModel
+    ? `[Modelo solicitado: ${cleanModel}]\n\n${trimmedPrompt}`
+    : trimmedPrompt;
+
+  const id = makeTaskId();
+  const nowIso = new Date().toISOString();
+  const task = {
+    id,
+    titulo: titleFromPrompt(trimmedPrompt),
+    descripcion,
+    skill: null,
+    origen: 'vsc-mobile-ahp',
+    meta: {
+      workspace: workspaceDir,
+      ...(cleanModel ? { model: cleanModel } : {})
+    },
+    worker: null,
+    creada: nowIso,
+    tomada_en: null,
+    resultado: null,
+    finalizada: null
+  };
+
+  const pendingPath = path.join(queueDir, 'pendientes', `${id}.json`);
+  const tmpPath = `${pendingPath}.tmp`;
+  await writeFile(tmpPath, JSON.stringify(task, null, 2), 'utf8');
+  await rename(tmpPath, pendingPath);
+
+  const wakeSignal = {
+    destino: '_all',
+    tarea_id: id,
+    skill: null,
+    origen: 'vsc-mobile-ahp',
+    timestamp: nowIso
+  };
+  const wakePath = path.join(queueDir, 'wake', '_all.json');
+  await writeFile(wakePath, JSON.stringify(wakeSignal, null, 2), 'utf8').catch(() => undefined);
+
+  return { id, pendingPath, task };
+}
+
+function launchVscChat(vscExe, vscCli, promptText, workspaceDir) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(vscExe, [vscCli, 'chat', '-m', 'agent', '-r', promptText], {
+      cwd: workspaceDir,
+      shell: false,
+      windowsHide: true,
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', VSCODE_DEV: '' }
+    });
+    let stderr = '';
+    child.stderr?.on('data', (chunk) => {
+      stderr += String(chunk);
+    });
+    child.on('error', reject);
+    child.on('close', (code) => {
+      if (code === 0) resolve({ code });
+      else reject(new Error(stderr.trim() || `VS Code CLI salió con código ${code}`));
+    });
+  });
+}
+
+function buildAgent({
+  provider,
+  displayName,
+  description,
+  modelList,
+  loadModels,
+  schemaSpec,
+  workspaceDir,
+  runTurn,
+  onAbortTask,
+  onConfigChanged,
+  onSessionAttach
+}) {
+  let cachedModels = modelList;
+  let firstProbe = true;
+  const resolveModels = async () => {
+    if (firstProbe && cachedModels.length > 0) {
+      firstProbe = false;
+      return cachedModels;
+    }
+    firstProbe = false;
+    if (loadModels) {
+      const fresh = await loadModels().catch(() => []);
+      if (Array.isArray(fresh) && fresh.length > 0) cachedModels = fresh;
+    }
+    return cachedModels;
+  };
+
+  return {
+    provider,
+    displayName,
+    description,
+    directories: () => [workspaceDir],
+    schema: () => schemaSpec ?? { type: 'object', properties: {} },
+    defaults: () => (schemaSpec?.properties?.model ? { model: cachedModels[0]?.id ?? 'default' } : {}),
+    async probe() {
+      const models = await resolveModels();
+      return {
+        models,
+        customizations: [],
+        commands: []
+      };
+    },
+    create(start) {
+      let currentModel = cachedModels[0]?.id ?? 'default';
+      let activeAbort = null;
+      let activeTurnId = null;
+      let activeStartedAtMs = 0;
+      let activeTaskMeta = null;
+      let title = 'Nueva conversación';
+      let modifiedAt = new Date().toISOString();
+      const baseDir = start.cwd ?? workspaceDir;
+      const workingDirs = [baseDir, ...(start.additional ?? [])].filter(
+        (d) => typeof d === 'string' && d.length > 0
+      );
+      const uri = start.uri;
+      const chatUri = start.chatUri;
+
+      let chat = {
+        resource: chatUri,
+        title,
+        status: STATUS_IDLE,
+        modifiedAt,
+        turns: Array.isArray(start.seed) ? [...start.seed] : [],
+        config: schemaSpec?.properties?.model ? { values: { model: currentModel } } : undefined
+      };
+
+      const applyLocal = (action) => {
+        modifiedAt = new Date().toISOString();
+        chat = chatReducer(chat, action);
+        chat.modifiedAt = modifiedAt;
+      };
+
+      const applyAndEmit = (action) => {
+        applyLocal(action);
+        start.emit('chat', action);
+      };
+
+      const setLocalModel = (nextModel, emitConfig = false) => {
+        if (!nextModel || typeof nextModel !== 'string' || !nextModel.trim()) return;
+        const clean = nextModel.trim();
+        if (clean === currentModel) return;
+        currentModel = clean;
+        if (emitConfig && schemaSpec?.properties?.model) {
+          applyAndEmit({ type: 'chat/configChanged', config: { model: clean } });
+        }
+      };
+
+      const cancelActiveLocally = () => {
+        if (!activeAbort) return;
+        const turnId = activeTurnId;
+        const meta = activeTaskMeta;
+        const duration = activeStartedAtMs ? Date.now() - activeStartedAtMs : 0;
+        activeAbort.abort();
+        activeAbort = null;
+        activeTurnId = null;
+        activeStartedAtMs = 0;
+        activeTaskMeta = null;
+        if (meta && onAbortTask) {
+          void onAbortTask(meta).catch(() => undefined);
+        }
+        if (turnId) {
+          applyLocal({ type: 'chat/turnCancelled', turnId, duration });
+        }
+        chat = { ...chat, status: STATUS_IDLE };
+      };
+
+      const detachAttach = onSessionAttach
+        ? onSessionAttach({
+            workspaceDir: baseDir,
+            applyAndEmit,
+            setTitleLocal(nextTitle) {
+              if (!nextTitle) return;
+              title = nextTitle;
+              chat = { ...chat, title };
+              start.emit('session', { type: 'session/titleChanged', title });
+            },
+            setModelFromHost(nextModel) {
+              setLocalModel(nextModel, true);
+            },
+            getActiveModel: () => currentModel,
+            getTurns: () => chat.turns
+          })
+        : null;
+
+      return {
+        uri,
+        chatUri,
+        models: () => cachedModels,
+        agentId: () => uri,
+        customizations: () => [],
+        allTurns: () => chat.turns,
+        status: () => chat.status,
+        activity: () => chat.activity,
+        title: () => title,
+        setTitle(nextTitle) {
+          title = nextTitle;
+          chat = { ...chat, title };
+        },
+        modifiedAt: () => modifiedAt,
+        workingDirectories: () => workingDirs,
+        settings: () => ({ ...(start.settings ?? {}), ...(chat.config?.values ?? {}) }),
+        sessionState: () => ({
+          lifecycle: 'ready',
+          provider,
+          title,
+          status: chat.status,
+          activeClients: [],
+          workingDirectories: workingDirs.map((dir) => pathToFileURL(dir).href),
+          chats: [
+            {
+              resource: chatUri,
+              title,
+              status: chat.status,
+              modifiedAt
+            }
+          ],
+          defaultChat: chatUri
+        }),
+        chatState: () => chat,
+        async setConfig(key, value) {
+          if (key === 'model' && typeof value === 'string' && value.trim()) {
+            const clean = value.trim();
+            currentModel = clean;
+            chat = {
+              ...chat,
+              config: { ...(chat.config ?? {}), values: { ...(chat.config?.values ?? {}), model: clean } }
+            };
+            if (onConfigChanged) {
+              await onConfigChanged(key, clean, baseDir);
+            }
+            return true;
+          }
+          if (key === 'mode' && typeof value === 'string') {
+            chat = {
+              ...chat,
+              config: { ...(chat.config ?? {}), values: { ...(chat.config?.values ?? {}), mode: value } }
+            };
+            return true;
+          }
+          return false;
+        },
+        changeModel(chosen) {
+          if (chosen && typeof chosen.id === 'string' && chosen.id.trim()) {
+            currentModel = chosen.id.trim();
+          }
+        },
+        changeAgent() {
+          // Single backend per session.
+        },
+        setDraft(nextDraft) {
+          chat = { ...chat, draft: nextDraft };
+        },
+        confirm: () => false,
+        answer: () => false,
+        setCustomizationEnabled: async () => false,
+        startMcpServer: async () => false,
+        stopMcpServer: async () => false,
+        sendMessage(turnId, text) {
+          cancelActiveLocally();
+          const priorTurns = [...chat.turns];
+          if (priorTurns.length === 0 && title === 'Nueva conversación') {
+            title = titleFromPrompt(text);
+            chat = { ...chat, title };
+            start.emit('session', { type: 'session/titleChanged', title });
+          }
+
+          const controller = new AbortController();
+          const startedAtMs = Date.now();
+          const startedAt = new Date(startedAtMs).toISOString();
+          const partId = `${turnId}-md`;
+          const taskMeta = { id: null };
+          const modelUsed = currentModel;
+          activeAbort = controller;
+          activeTurnId = turnId;
+          activeStartedAtMs = startedAtMs;
+          activeTaskMeta = taskMeta;
+
+          chat = {
+            ...chat,
+            status: STATUS_IN_PROGRESS,
+            modifiedAt: startedAt,
+            activeTurn: {
+              id: turnId,
+              startedAt,
+              message: { text, origin: { kind: 'user' }, model: { id: modelUsed } },
+              responseParts: []
+            }
+          };
+
+          void (async () => {
+            try {
+              const partMeta = await runTurn({
+                text,
+                model: modelUsed,
+                turnId,
+                partId,
+                startedAtMs,
+                priorTurns,
+                workspaceDir: baseDir,
+                signal: controller.signal,
+                taskMeta,
+                emitPart(meta) {
+                  if (controller.signal.aborted) return;
+                  applyAndEmit({
+                    type: 'chat/responsePart',
+                    turnId,
+                    part: { kind: 'markdown', id: partId, content: '', ...(meta ? { _meta: meta } : {}) }
+                  });
+                },
+                pushChunk(content) {
+                  if (controller.signal.aborted) return;
+                  applyAndEmit({ type: 'chat/delta', turnId, partId, content });
+                }
+              });
+
+              if (!controller.signal.aborted) {
+                applyAndEmit({
+                  type: 'chat/turnComplete',
+                  turnId,
+                  duration: Date.now() - startedAtMs,
+                  ...(partMeta && typeof partMeta === 'object' ? { _meta: partMeta } : {})
+                });
+                chat = { ...chat, status: STATUS_IDLE };
+              }
+            } catch (err) {
+              if (controller.signal.aborted) return;
+              applyAndEmit({
+                type: 'chat/error',
+                turnId,
+                duration: Date.now() - startedAtMs,
+                part: {
+                  kind: 'error',
+                  error: {
+                    errorType: 'localAgentError',
+                    message: err instanceof Error ? err.message : String(err)
+                  }
+                }
+              });
+              chat = { ...chat, status: STATUS_ERROR };
+            } finally {
+              if (activeAbort === controller) {
+                activeAbort = null;
+                activeTurnId = null;
+                activeStartedAtMs = 0;
+                activeTaskMeta = null;
+              }
+            }
+          })();
+        },
+        abort() {
+          cancelActiveLocally();
+        },
+        close() {
+          detachAttach?.();
+          cancelActiveLocally();
+        }
+      };
+    }
+  };
+}
+
+async function createAgents(options, workspaceDir) {
+  const agents = [];
+  const enableVsc = options.enableVsc ?? false;
+  const queueDir = options.queueDir ?? DEFAULT_QUEUE_DIR;
+  const pollMs = options.queuePollMs ?? 2000;
+  const vscBridgeDir = options.vscBridgeDir ?? DEFAULT_VSC_BRIDGE_DIR;
+  const vscStorageRoot = options.vscStorageRoot ?? DEFAULT_VSC_STORAGE_ROOT;
+  const vscSyncPollMs = options.vscSyncPollMs ?? 1200;
+  const chunkDelayMs = options.chunkDelayMs ?? 120;
+
+  if (enableVsc && (options.vscBridgeDir || existsSync(DEFAULT_VSC_EXE))) {
+    const loadBridgeModels = async () => {
+      const res = await callVsCodeBridge(workspaceDir, 'GET', '/models', undefined, {
+        bridgeDir: vscBridgeDir,
+        timeoutMs: 2500
+      });
+      if (res.ok && Array.isArray(res.models) && res.models.length > 0) {
+        return res.models.map((m) => ({
+          id: m.identifier,
+          name: m.name && m.name !== m.identifier ? `${m.name} (${m.identifier})` : m.identifier,
+          _meta: { favorite: true, vendor: m.vendor, modelId: m.id, syncedVsCode: true }
+        }));
+      }
+      const fallback = readVsCodeChatFallbackModels();
+      if (fallback.length > 0) return fallback;
+      return [{ id: 'freellmapi/claude-opus-4-5', name: 'freellmapi/claude-opus-4-5', _meta: { favorite: true } }];
+    };
+
+    let initialBridgeStatus = await callVsCodeBridge(workspaceDir, 'GET', '/status', undefined, {
+      bridgeDir: vscBridgeDir,
+      timeoutMs: 3500
+    });
+    if (!initialBridgeStatus.ok && existsSync(getBridgeStateFile(workspaceDir, vscBridgeDir))) {
+      await new Promise((r) => setTimeout(r, 400));
+      initialBridgeStatus = await callVsCodeBridge(workspaceDir, 'GET', '/status', undefined, {
+        bridgeDir: vscBridgeDir,
+        timeoutMs: 3500
+      });
+    }
+    const detectedVscVersion =
+      (initialBridgeStatus.ok && initialBridgeStatus.vscodeVersion) || readInstalledVsCodeVersion();
+    const initialModels = await loadBridgeModels();
+
+    const pendingTurnsByDir = new Map();
+
+    agents.push(
+      buildAgent({
+        provider: 'vscode-chat',
+        displayName: 'VS Code (sincronizado)',
+        description: initialBridgeStatus.ok
+          ? `Puente en vivo conectado (VS Code ${detectedVscVersion || 'activo'}). Reutiliza el mismo chat, modelo y terminal en ambos lados.`
+          : `Mismo chat y modelo sincronizados con VS Code${detectedVscVersion ? ` (VS Code ${detectedVscVersion})` : ''}. Recarga VS Code una vez (Ctrl+Shift+P → Developer: Reload Window) para activar el puente.`,
+        modelList: initialModels,
+        loadModels: loadBridgeModels,
+        schemaSpec: {
+          type: 'object',
+          properties: {
+            model: { type: 'string', chatMutable: true },
+            mode: { type: 'string', chatMutable: true }
+          }
+        },
+        workspaceDir,
+        async onConfigChanged(key, value, dir) {
+          if (key === 'model') {
+            await callVsCodeBridge(dir, 'POST', '/model', { identifier: value }, { bridgeDir: vscBridgeDir });
+          }
+        },
+        onSessionAttach({ workspaceDir: dir, applyAndEmit, setModelFromHost, setTitleLocal }) {
+          const finishedIds = new Set();
+          const trackedPcTurns = new Map();
+          let lastMtime = 0;
+          let initialized = false;
+          let stopped = false;
+
+          const finalizePcTurn = (req, state) => {
+            if (req.responseText.length > state.emittedLen) {
+              const delta = req.responseText.slice(state.emittedLen);
+              state.emittedLen = req.responseText.length;
+              applyAndEmit({ type: 'chat/delta', turnId: state.turnId, partId: state.partId, content: delta });
+            } else if (!req.responseText && req.errorMsg && state.emittedLen === 0) {
+              state.emittedLen = req.errorMsg.length;
+              applyAndEmit({ type: 'chat/delta', turnId: state.turnId, partId: state.partId, content: req.errorMsg });
+            }
+            if (req.cancelled) {
+              applyAndEmit({ type: 'chat/turnCancelled', turnId: state.turnId, duration: 0 });
+              trackedPcTurns.delete(req.requestId);
+              finishedIds.add(req.requestId);
+            } else if (req.completed) {
+              applyAndEmit({ type: 'chat/turnComplete', turnId: state.turnId, duration: 0 });
+              trackedPcTurns.delete(req.requestId);
+              finishedIds.add(req.requestId);
+            }
+          };
+
+          const startOrUpdatePcTurn = (req, sessionId) => {
+            if (!req.requestId || finishedIds.has(req.requestId)) return;
+            let state = trackedPcTurns.get(req.requestId);
+            if (!state) {
+              const turnId = `vsc-${req.requestId}`;
+              const partId = `${turnId}-md`;
+              const startedAt = new Date(req.timestamp || Date.now()).toISOString();
+              const meta = {
+                syncedVsCode: true,
+                origin: 'pc',
+                sessionId,
+                modelId: req.modelId || ''
+              };
+              applyAndEmit({
+                type: 'chat/turnStarted',
+                turnId,
+                startedAt,
+                message: {
+                  text: req.text,
+                  origin: { kind: 'user' },
+                  ...(req.modelId ? { model: { id: req.modelId } } : {})
+                }
+              });
+              applyAndEmit({
+                type: 'chat/responsePart',
+                turnId,
+                part: { kind: 'markdown', id: partId, content: '', _meta: meta }
+              });
+              state = { turnId, partId, emittedLen: 0 };
+              trackedPcTurns.set(req.requestId, state);
+            }
+            finalizePcTurn(req, state);
+          };
+
+          const settlePendingFromReq = (pending, req, sessionId) => {
+            if (!pending.matchedRequestId) {
+              pending.matchedRequestId = req.requestId;
+              pending.emitPart({
+                syncedVsCode: true,
+                origin: 'mobile',
+                sessionId,
+                modelId: req.modelId || pending.model
+              });
+            }
+            const delta = req.responseText.slice(pending.emittedLen);
+            if (delta) {
+              pending.emittedLen = req.responseText.length;
+              pending.pushChunk(delta);
+            }
+            if (req.errorMsg && !pending.finished) {
+              pending.finished = true;
+              finishedIds.add(req.requestId);
+              pendingTurnsByDir.delete(dir);
+              pending.reject(new Error(req.errorMsg));
+            } else if (req.cancelled && !pending.finished) {
+              pending.finished = true;
+              finishedIds.add(req.requestId);
+              pendingTurnsByDir.delete(dir);
+              pending.resolve({ syncedVsCode: true, sessionId, modelId: req.modelId });
+            } else if (req.completed && !pending.finished) {
+              pending.finished = true;
+              finishedIds.add(req.requestId);
+              pendingTurnsByDir.delete(dir);
+              pending.resolve({ syncedVsCode: true, sessionId, modelId: req.modelId });
+            }
+          };
+
+          const tickSync = async () => {
+            if (stopped) return;
+            const snap = await readLatestVsCodeChatSession(dir, vscStorageRoot);
+            if (!snap || stopped) return;
+            const pending = pendingTurnsByDir.get(dir);
+            if (
+              snap.mtimeMs === lastMtime &&
+              initialized &&
+              !pending &&
+              trackedPcTurns.size === 0
+            ) {
+              return;
+            }
+            lastMtime = snap.mtimeMs;
+
+            if (snap.selectedModel) {
+              setModelFromHost(snap.selectedModel);
+            }
+
+            if (!initialized) {
+              initialized = true;
+              const recent = snap.requests.slice(-15);
+              for (const req of recent) {
+                if (req.text) startOrUpdatePcTurn(req, snap.sessionId);
+              }
+              if (recent[0]?.text) setTitleLocal(titleFromPrompt(recent[0].text));
+              return;
+            }
+
+            for (const req of snap.requests) {
+              if (!req.requestId) continue;
+
+              if (pending && pending.matchedRequestId === req.requestId) {
+                settlePendingFromReq(pending, req, snap.sessionId);
+                continue;
+              }
+
+              if (finishedIds.has(req.requestId)) continue;
+
+              if (
+                pending &&
+                !pending.matchedRequestId &&
+                req.text.trim() === pending.text.trim() &&
+                req.timestamp >= pending.startedAtMs - 15_000
+              ) {
+                settlePendingFromReq(pending, req, snap.sessionId);
+                continue;
+              }
+
+              // Avoid emitting a colliding PC turn while a mobile turn is still awaiting match.
+              if (pending && !req.completed && req.text.trim() === pending.text.trim()) {
+                continue;
+              }
+
+              if (req.text) startOrUpdatePcTurn(req, snap.sessionId);
+            }
+          };
+
+          void tickSync();
+          const timer = setInterval(() => void tickSync(), vscSyncPollMs);
+          return () => {
+            stopped = true;
+            clearInterval(timer);
+            const pending = pendingTurnsByDir.get(dir);
+            if (pending && !pending.finished) {
+              pending.finished = true;
+              pendingTurnsByDir.delete(dir);
+              pending.reject(new Error('Sesión cerrada antes de terminar.'));
+            }
+          };
+        },
+        async runTurn({ text, model, startedAtMs, workspaceDir: dir, signal, emitPart, pushChunk }) {
+          return await new Promise((resolve, reject) => {
+            let partEmitted = false;
+            const entry = {
+              text,
+              model,
+              startedAtMs,
+              matchedRequestId: null,
+              emittedLen: 0,
+              finished: false,
+              emitPart(meta) {
+                partEmitted = true;
+                emitPart(meta);
+              },
+              pushChunk(chunk) {
+                if (!partEmitted) {
+                  partEmitted = true;
+                  emitPart({ syncedVsCode: true, origin: 'mobile', modelId: model });
+                }
+                pushChunk(chunk);
+              },
+              resolve,
+              reject
+            };
+            // Register BEFORE POST /chat/send so tickSync() cannot steal the request as a PC turn!
+            pendingTurnsByDir.set(dir, entry);
+
+            const onAbort = () => {
+              if (!entry.finished) {
+                entry.finished = true;
+                pendingTurnsByDir.delete(dir);
+                reject(signal.reason ?? new Error('aborted'));
+              }
+            };
+            signal.addEventListener('abort', onAbort, { once: true });
+
+            // Safety timeout if VS Code has not flushed a turn update after 120s.
+            const timeout = setTimeout(() => {
+              if (!entry.finished) {
+                entry.finished = true;
+                pendingTurnsByDir.delete(dir);
+                if (!partEmitted) {
+                  emitPart({ syncedVsCode: true, origin: 'mobile', modelId: model });
+                  pushChunk('Mensaje enviado al chat activo de **VS Code**. Sigue esperando respuesta en VS Code.');
+                }
+                resolve({ syncedVsCode: true, modelId: model });
+              }
+            }, 120_000);
+
+            const origResolve = entry.resolve;
+            const origReject = entry.reject;
+            entry.resolve = (val) => {
+              clearTimeout(timeout);
+              signal.removeEventListener('abort', onAbort);
+              origResolve(val);
+            };
+            entry.reject = (err) => {
+              clearTimeout(timeout);
+              signal.removeEventListener('abort', onAbort);
+              origReject(err);
+            };
+
+            void callVsCodeBridge(
+              dir,
+              'POST',
+              '/chat/send',
+              { prompt: text, modelSelector: model },
+              { bridgeDir: vscBridgeDir, timeoutMs: 8000 }
+            ).then((sent) => {
+              if (!sent.ok && !entry.finished) {
+                entry.finished = true;
+                pendingTurnsByDir.delete(dir);
+                entry.reject(new Error(sent.error));
+              }
+            });
+          });
+        }
+      })
+    );
+  }
+
+  if (enableVsc && (options.queueDir || existsSync(queueDir))) {
+    mkdirSync(path.join(queueDir, 'pendientes'), { recursive: true });
+    agents.push(
+      buildAgent({
+        provider: 'agente-vsc',
+        displayName: 'VS Code · Cola agente-vsc',
+        description: 'Envía la tarea a la cola global de VS Code (hermes.agente-vsc) y devuelve el resultado al completar.',
+        modelList: [{ id: 'copilot-worker', name: 'Agente VSC (cola)' }],
+        workspaceDir,
+        async onAbortTask(meta) {
+          if (!meta.id) return;
+          const pending = path.join(queueDir, 'pendientes', `${meta.id}.json`);
+          if (existsSync(pending)) {
+            await unlink(pending).catch(() => undefined);
+          }
+        },
+        async runTurn({ text, model, workspaceDir: dir, signal, taskMeta, emitPart, pushChunk }) {
+          emitPart();
+          const queued = await enqueueVscTask(queueDir, dir, text, model);
+          taskMeta.id = queued.id;
+          pushChunk(`Tarea enviada a **VS Code (agente-vsc)**.\n\n`);
+          pushChunk(`- ID: \`${queued.id}\`\n`);
+          pushChunk(`- Estado: \`pendientes\` (aviso enviado a la extensión)\n\n`);
+          pushChunk(`Acepta **"Abrir chat"** en VS Code. Esperando respuesta del worker…\n`);
+
+          let sawEnCurso = false;
+          while (!signal.aborted) {
+            await delay(pollMs, signal);
+            const found = await findQueueTask(queueDir, queued.id);
+            if (!found) {
+              pushChunk(`\n> La tarea ya no está en la cola (fue movida o eliminada externamente).`);
+              return;
+            }
+            if (found.folder === 'en_curso' && !sawEnCurso) {
+              sawEnCurso = true;
+              const worker = found.task.worker || 'VS Code';
+              pushChunk(`\n- Estado: \`en_curso\` — tomada por **${worker}**.\n`);
+            }
+            if (found.folder === 'completadas' || found.folder === 'fallidas') {
+              const ok = found.folder === 'completadas';
+              pushChunk(`\n**${ok ? 'Completada' : 'Fallida'}**${found.task.worker ? ` por ${found.task.worker}` : ''}:\n\n`);
+              pushChunk(found.task.resultado || (ok ? 'OK' : 'Sin detalle de error.'));
+              return;
+            }
+          }
+        }
+      })
+    );
+  }
+
+  const openAiBackend = await resolveOpenAiBackend(options);
+  if (openAiBackend) {
+    const isFreeLlm = openAiBackend.provider === 'freellmapi';
+    agents.push(
+      buildAgent({
+        provider: openAiBackend.provider,
+        displayName: isFreeLlm ? 'FreeLLMAPI (directo)' : openAiBackend.displayName,
+        description: isFreeLlm
+          ? `${openAiBackend.description} Chat directo sin enviar a VS Code.`
+          : openAiBackend.description,
+        modelList: openAiBackend.models,
+        workspaceDir,
+        async runTurn({ text, model, priorTurns, signal, emitPart, pushChunk }) {
+          emitPart({ syncedVsCode: false, origin: 'direct' });
+          const messages = buildOpenAiMessages(priorTurns, text);
+          await streamOpenAiCompatible(
+            openAiBackend.baseUrl,
+            openAiBackend.apiKey,
+            model,
+            messages,
+            pushChunk,
+            signal
+          );
+        }
+      })
+    );
+  }
+
+  agents.push(
+    buildAgent({
+      provider: 'local-echo',
+      displayName: 'Eco local (dev)',
+      description: 'Agente simulado en Node 22 para probar streaming, cancelación y cola offline.',
+      modelList: [{ id: 'local-echo-v1', name: 'Eco Local v1' }],
+      workspaceDir,
+      async runTurn({ text, signal, emitPart, pushChunk }) {
+        emitPart({ syncedVsCode: false, origin: 'direct' });
+        const reply = [
+          `[Eco local · Node ${process.version}]\n\n`,
+          `Recibido: \`${text.slice(0, 200)}\`\n\n`,
+          'Prueba rápida de streaming. Cambia el modelo en el selector inferior para usar **VS Code (sincronizado)** o **FreeLLMAPI**.'
+        ];
+        for (const chunk of reply) {
+          await delay(chunkDelayMs, signal);
+          pushChunk(chunk);
+        }
+      }
+    })
+  );
+
+  return agents;
+}
+
+export async function listQueueCounts(queueDir = DEFAULT_QUEUE_DIR) {
+  const counts = {};
+  for (const folder of ['pendientes', 'en_curso', 'completadas', 'fallidas']) {
+    try {
+      const files = await readdir(path.join(queueDir, folder));
+      counts[folder] = files.filter((f) => f.endsWith('.json')).length;
+    } catch {
+      counts[folder] = 0;
+    }
+  }
+  return counts;
+}
+
+export async function startLocalHost(options = {}) {
+  const port = resolvePort(options.port ?? process.env.AHP_HOST_PORT);
+  const hostAddr = '127.0.0.1';
+  const auth = await loadOrCreateHostAuth({
+    authFile: options.authFile ?? DEFAULT_AUTH_FILE,
+    envToken: options.token ?? process.env.AHP_HOST_TOKEN,
+    rotateKey: options.rotateKey ?? false
+  });
+  const workspaceDir = options.workspaceDir ?? process.cwd();
+  const origins = options.origins ?? DEFAULT_ORIGINS;
+
+  const agents = await createAgents(options, workspaceDir);
+  const enableTerminals = options.enableTerminals ?? true;
+  const vscBridgeDir = options.vscBridgeDir ?? DEFAULT_VSC_BRIDGE_DIR;
+  const vscTerminalPollMs = options.vscTerminalPollMs ?? 700;
+  const baseTerminals = enableTerminals ? shellTerminals() : null;
+  const homeDirNorm = normalizeWorkspacePath(process.env.HOME || process.env.USERPROFILE || homedir());
+  const terminals = baseTerminals
+    ? {
+        create(asked) {
+          if (
+            typeof asked.uri === 'string' &&
+            asked.uri.startsWith('ahp-terminal:/vscode') &&
+            existsSync(getBridgeStateFile(workspaceDir, vscBridgeDir))
+          ) {
+            return createLinkedVsCodeTerminal({
+              asked,
+              workspaceDir,
+              vscBridgeDir,
+              pollMs: vscTerminalPollMs
+            });
+          }
+          const rawCwd = typeof asked.cwd === 'string' ? asked.cwd : '';
+          const useWorkspace =
+            !rawCwd || rawCwd === '/' || normalizeWorkspacePath(rawCwd) === homeDirNorm;
+          return baseTerminals.create({
+            ...asked,
+            cwd: useWorkspace ? workspaceDir : rawCwd
+          });
+        }
+      }
+    : undefined;
+
+  const host = createHost({
+    path: workspaceDir,
+    hostName: 'vsc-local-host',
+    agents,
+    sessions: memorySessions(),
+    resources: createSafeResources(),
+    ...(terminals ? { terminals } : {})
+  });
+
+  const listener = await listen(
+    {
+      port,
+      host: hostAddr,
+      token: auth.token,
+      origins
+    },
+    (peer, principal, root, opened) => host.accept(peer, principal, root, opened)
+  );
+
+  const actualPort = listener.port ?? port;
+  const wsUrl = `ws://${hostAddr}:${actualPort}`;
+  return {
+    port: actualPort,
+    host: hostAddr,
+    hostId: auth.hostId,
+    token: auth.token,
+    authSource: auth.source,
+    agents: agents.map((a) => ({ provider: a.provider, displayName: a.displayName })),
+    providers: agents.map((a) => a.provider),
+    provider: agents[0].provider,
+    wsUrl,
+    async close() {
+      await listener.close();
+      await host.close();
+    }
+  };
+}
+
+const isDirectRun =
+  process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+
+if (isDirectRun) {
+  const rotateKey = process.argv.includes('--rotate-key');
+  const running = await startLocalHost({ enableVsc: true, rotateKey });
+  console.log(`AHP local host listo en ${running.wsUrl} (solo loopback 127.0.0.1)`);
+  console.log(`ID de equipo: ${running.hostId}`);
+  console.log(`Clave fija (${running.authSource}): ${running.token}`);
+  console.log(`(Para regenerarla en cualquier momento: npm run host -- --rotate-key)`);
+  console.log(`Workspace servido: ${process.cwd()}`);
+  console.log(`Proveedores activos: ${running.providers.join(', ')}`);
+
+  const shutdown = async () => {
+    console.log('\nCerrando AHP local host...');
+    await running.close();
+    process.exit(0);
+  };
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+}

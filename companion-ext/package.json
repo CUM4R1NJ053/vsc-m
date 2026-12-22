@@ -1,0 +1,60 @@
+{
+  "name": "vsc-mobile-bridge",
+  "displayName": "VSC Mobile Bridge",
+  "description": "Control total a 1 click y puente local (127.0.0.1) para VSC Mobile: enciende/apaga/reinicia host AHP, Vite y ADB reverse, y sincroniza chat, modelo y terminal en VS Code 1.90+.",
+  "version": "0.3.1",
+  "publisher": "local",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "vscMobileBridge.menu",
+        "title": "VSC Mobile: Panel de control"
+      },
+      {
+        "command": "vscMobileBridge.start",
+        "title": "VSC Mobile: Encender todo"
+      },
+      {
+        "command": "vscMobileBridge.stop",
+        "title": "VSC Mobile: Apagar todo"
+      },
+      {
+        "command": "vscMobileBridge.restart",
+        "title": "VSC Mobile: Reiniciar todo"
+      },
+      {
+        "command": "vscMobileBridge.mirrorTerminal",
+        "title": "VSC Mobile: Abrir terminal enlazada 2 vías"
+      },
+      {
+        "command": "vscMobileBridge.status",
+        "title": "VSC Mobile: Ver estado y clave fija"
+      }
+    ],
+    "configuration": {
+      "title": "VSC Mobile",
+      "properties": {
+        "vscMobileBridge.autoStart": {
+          "type": "boolean",
+          "default": true,
+          "description": "Iniciar automáticamente el puente, host AHP (8765), interfaz web (5173) y túneles ADB al abrir VS Code."
+        },
+        "vscMobileBridge.projectPath": {
+          "type": "string",
+          "default": "",
+          "description": "Ruta del proyecto VSC Mobile (se detecta y guarda automáticamente al abrir la carpeta del repo)."
+        }
+      }
+    }
+  }
+}

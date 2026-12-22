@@ -1,0 +1,165 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-android-debug:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      - name: AHP WebSocket E2E tests
+        run: npm run test:e2e
+
+      - name: Build web bundle
+        run: npm run build
+
+      - name: Verify Android SDK pins (minSdk 29 / targetSdk 36)
+        run: npm run check:android
+
+      - name: Sync Capacitor Android (debug loopback)
+        env:
+          CAP_ENV: dev
+        run: npx cap sync android
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-36 build-tools;36.0.0'
+
+      - name: Build debug APK
+        working-directory: android
+        run: bash ./gradlew assembleDebug --no-daemon
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: vsc-mobile-ahp-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 7
+
+  build-android-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build web bundle
+        run: npm run build
+
+      - name: Verify Android SDK pins (minSdk 29 / targetSdk 36)
+        run: npm run check:android
+
+      - name: Sync Capacitor Android
+        run: npx cap sync android
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '11'
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Build Release APK (unsigned)
+        run: |
+          cd android
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-release-unsigned.apk
+          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
+          retention-days: 30
+
+  build-android-release-signed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: build-android-release
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download unsigned APK
+        uses: actions/download-artifact@v4
+        with:
+          name: app-release-unsigned.apk
+          path: unsigned-apk
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build web bundle
+        run: npm run build
+
+      - name: Sync Capacitor Android
+        run: npx cap sync android
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '11'
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Generate signing keys
+        run: |
+          openssl genrsa -out my-release-key.jks 2048
+          keytool -genkeypair -alias my-key -keyalg RSA -keysize 2048 -validity 10000 -keystore my-release-key.jks -storepass ${{ secrets.KEYSTORE_PASSWORD }} -keypass ${{ secrets.KEY_PASSWORD }} -dname "CN=MyApp, OU=Mobile, O=VSC, L=Remote, ST=NA, C=NA"
+
+      - name: Configure signing
+        run: |
+          echo "MYAPP_RELEASE_STORE_FILE=my-release-key.jks" >> android/gradle.properties
+          echo "MYAPP_RELEASE_KEY_ALIAS=my-key" >> android/gradle.properties
+          echo "MYAPP_RELEASE_STORE_PASSWORD=${{ secrets.KEYSTORE_PASSWORD }}" >> android/gradle.properties
+          echo "MYAPP_RELEASE_KEY_PASSWORD=${{ secrets.KEY_PASSWORD }}" >> android/gradle.properties
+
+      - name: Build signed Release APK
+        run: |
+          cd android
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Upload signed Release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: vsc-mobile-ahp-release.apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 30
