@@ -48,7 +48,7 @@ const running = await startLocalHost({
   autoDetectFreeLlm: false,
   chunkDelayMs: 40
 });
-assert.ok(running.token.length >= 32, 'Un token vacío debe reemplazarse por secreto aleatorio');
+assert.match(running.token, /^\d{8}$/, 'Un token vacío debe reemplazarse por una clave de 8 dígitos');
 assert.match(running.hostId, /^\d{3}-\d{3}-\d{3}$/, 'El hostId debe tener formato ###-###-###');
 assert.equal(running.authSource, 'created');
 const initialHostId = running.hostId;

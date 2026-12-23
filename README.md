@@ -41,7 +41,7 @@ Consulta el checklist completo de recursos visuales en [docs/assets/README.md](d
    .\scripts\pack-extension.ps1 -Install -Force
    ```
    Recarga VS Code con **`Ctrl+Shift+P` → `Developer: Reload Window`**. La extensión levantará automáticamente el puente local, el host AHP (`8765`), la web app (`5173`) y los túneles USB (`adb reverse`).
-4. **Copia tu clave fija (estilo AnyDesk):** haz click en **`VSC Mobile: ON`** en la barra inferior de VS Code → **`Ver estado y copiar clave fija`**.
+4. **Copia tu URL y clave de 8 dígitos:** haz click en **`VSC Mobile: ON`** en la barra inferior de VS Code; verás arriba la URL (`ws://127.0.0.1:8765`) y la clave fija de 8 dígitos (click en cualquiera para copiarla).
 5. **Conecta tu teléfono:** activa *Depuración por USB*, abre **`http://127.0.0.1:5173/`** en Chrome (o el APK debug de CI), pega tu clave fija con **`Recordar este dispositivo`** marcado y toca **Conectar**. La barra superior mostrará **`VSC-V1.0.0 (<versión de tu VS Code>)`**.
 
 ¿Prefieres conectarte sin cable? Revisa [docs/CONNECTIONS.md](docs/CONNECTIONS.md) (**ADB por Wi-Fi** o **Tailscale Personal** con `wss://`).
@@ -54,7 +54,7 @@ Consulta el checklist completo de recursos visuales en [docs/assets/README.md](d
 | :--- | :---: | :--- |
 | **Chat sincronizado en el mismo hilo de VS Code** | **Listo** | Reutiliza el chat abierto, muestra etiquetas `En ambos · VS Code` / `Desde VS Code (PC)` / `Solo móvil` |
 | **Selector de modelo sincronizado (PC ↔ móvil)** | **Listo** | Lista los modelos registrados en VS Code (`vscode.lm`) y actualiza el desplegable en vivo |
-| **Clave fija persistente tipo AnyDesk** | **Listo** | Guardada en `.vsc-bridge/host-auth.json` (rotación con `--rotate-key`); auto-conexión opcional |
+| **Clave fija de 8 dígitos tipo AnyDesk** | **Listo** | Guardada en `.vsc-bridge/host-auth.json` (rotación con `--rotate-key`); `AHP_HOST_TOKEN` admite claves más largas |
 | **Control a 1 click en VS Code (`companion-ext`)** | **Listo** | Barra inferior `ON / PARCIAL / OFF` para encender, apagar, reiniciar, copiar clave y reaplicar `adb reverse` |
 | **Terminal integrada enlazada (PC ↔ móvil)** | **Listo** | Nativo con `shellIntegration` (VS Code `>= 1.93`) o respaldo `Start-Transcript` en Windows LTSB sin ConPTY |
 | **Terminal local independiente (PowerShell / shell)** | **Listo** | Canal AHP `ahp-terminal:` con carpeta del proyecto, ruta en vivo (`cwd`), `Ctrl+C`, `Limpiar` e historial rápido |

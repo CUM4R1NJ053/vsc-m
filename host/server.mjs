@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { mkdir, readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -415,6 +415,10 @@ function generateHostId() {
   return `${digits.slice(0, 3)}-${digits.slice(3, 6)}-${digits.slice(6, 9)}`;
 }
 
+function generateFixedKey() {
+  return String(randomInt(0, 100_000_000)).padStart(8, '0');
+}
+
 export async function loadOrCreateHostAuth({ authFile = DEFAULT_AUTH_FILE, envToken, rotateKey = false } = {}) {
   const cleanEnv = typeof envToken === 'string' ? envToken.trim() : '';
   if (cleanEnv.length > 0) {
@@ -424,7 +428,7 @@ export async function loadOrCreateHostAuth({ authFile = DEFAULT_AUTH_FILE, envTo
   if (!rotateKey && existsSync(authFile)) {
     try {
       const saved = JSON.parse(await readFile(authFile, 'utf8'));
-      if (typeof saved?.token === 'string' && saved.token.trim().length >= 16) {
+      if (typeof saved?.token === 'string' && /^\d{8}$/.test(saved.token.trim())) {
         return {
           hostId: typeof saved.hostId === 'string' ? saved.hostId : generateHostId(),
           token: saved.token.trim(),
@@ -439,7 +443,7 @@ export async function loadOrCreateHostAuth({ authFile = DEFAULT_AUTH_FILE, envTo
 
   const created = {
     hostId: generateHostId(),
-    token: randomBytes(24).toString('hex'),
+    token: generateFixedKey(),
     createdAt: new Date().toISOString()
   };
   await mkdir(path.dirname(authFile), { recursive: true });

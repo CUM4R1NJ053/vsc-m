@@ -8,7 +8,7 @@ Este documento describe con honestidad qué controles existen **hoy** y qué rie
 
 | Entorno | Nivel actual | Qué protege hoy | Qué falta |
 | :--- | :---: | :--- | :--- |
-| **USB local (`adb reverse` / `127.0.0.1`)** | **Recomendado** | Loopback estricto, clave fija (`48 hex`), validación de `Origin`, bloqueo de archivos sensibles | Almacenamiento protegido por hardware (`AndroidKeyStore`) |
+| **USB local (`adb reverse` / `127.0.0.1`)** | **Recomendado** | Loopback estricto, clave fija de `8 dígitos` (`10⁸`), validación de `Origin`, bloqueo de archivos sensibles | Almacenamiento protegido por hardware (`AndroidKeyStore`) |
 | **Red privada (`Tailscale serve` + `wss://`)** | **Aceptable uso personal** | Cifrado WireGuard + TLS + clave fija | Biometría, expiración/revocación por dispositivo y gestión de `origins` |
 | **Internet público / multi-usuario** | **No recomendado aún** | El cliente bloquea `ws://` remoto | Relay ciego, proxy endurecido, Keystore, auditoría completa |
 
@@ -24,7 +24,8 @@ Este documento describe con honestidad qué controles existen **hoy** y qué rie
    - `host/server.mjs` valida el header `Origin` (`403` si no está permitido) y el token (`401` si falta o no coincide).
    - En Android, `cleartextTrafficPermitted="true"` existe **únicamente** en `android/app/src/debug/res/xml/network_security_config.xml` para `127.0.0.1` y `localhost`.
 3. **Clave fija persistente y rotación:**
-   - Generada con `randomBytes(24)` y guardada en `.vsc-bridge/host-auth.json` (excluido por `.gitignore`).
+   - Generada por defecto con `crypto.randomInt(0, 100_000_000)` (`8 dígitos`, formato `^\d{8}$`) y guardada en `.vsc-bridge/host-auth.json` (excluido por `.gitignore`).
+   - Las claves de 8 dígitos (`10⁸` combinaciones) están pensadas para uso local (`127.0.0.1` + USB `adb reverse` o malla privada Tailscale). Si expones el host fuera de loopback o a redes no confiables, define un `AHP_HOST_TOKEN` largo por variable de entorno.
    - Puede rotarse en cualquier momento con `npm run host -- --rotate-key` o desde la extensión de VS Code (**`Rotar clave fija`**).
    - Si una URL pegada incluye `?tkn=`, el cliente lo extrae y lo limpia antes de guardar la URL en `localStorage`.
 4. **Protección de archivos sensibles y secretos:**

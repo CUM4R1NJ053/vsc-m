@@ -65,5 +65,5 @@
 
 ## 8. `Error 401` o `403` al conectar
 
-- **`401 Unauthorized`:** la clave fija no coincide con `.vsc-bridge/host-auth.json` (quizá se rotó). Vuelve a copiarla desde **`VSC Mobile: ON` → `Ver estado y copiar clave fija`**.
+- **`401 Unauthorized`:** la clave de 8 dígitos no coincide con `.vsc-bridge/host-auth.json` (quizá se migró o se rotó). Vuelve a copiarla desde el menú de **`VSC Mobile: ON`** (arriba del panel) o **`Ver estado y clave fija`**.
 - **`403 Forbidden`:** el header `Origin` del navegador no está en la lista `DEFAULT_ORIGINS` de `host/server.mjs` (ver [docs/CONNECTIONS.md](CONNECTIONS.md)).

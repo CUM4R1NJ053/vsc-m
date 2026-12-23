@@ -62,11 +62,10 @@ La extensión se auto-inicia con VS Code (`vscMobileBridge.autoStart: true`) y m
 2. En VS Code, haz click en **`VSC Mobile: ON`** en la barra inferior:
    - Si algún servicio está en `OFF`, pulsa **`Encender todo`**.
    - Si el túnel USB no estaba listo cuando conectaste el cable, pulsa **`Reaplicar túneles USB (adb reverse)`**.
-   - Pulsa **`Ver estado y copiar clave fija` → `Copiar clave fija`**.
+   - Verás arriba la **URL** (`ws://127.0.0.1:8765`) y la **clave de 8 dígitos** — haz click en cualquiera para copiarla.
 3. En tu teléfono abre **`http://127.0.0.1:5173/`** (o el APK debug).
-4. Comprueba que la URL sea **`ws://127.0.0.1:8765`**.
-5. Pega la **clave fija**, deja marcada **`Recordar este dispositivo (auto-conectar al abrir)`** y pulsa **Conectar**.
-6. La barra superior del teléfono mostrará **`VSC-V1.0.0 (<tu versión de VS Code>)`**.
+4. Pega la URL (si cambiaste de USB a Wi-Fi/Tailscale) y la **clave de 8 dígitos**, deja marcada **`Recordar este dispositivo (auto-conectar al abrir)`** y pulsa **Conectar**.
+5. La barra superior del teléfono mostrará **`VSC-V1.0.0 (<tu versión de VS Code>)`**.
 
 ### Paso 4: Uso inicial de las 4 pestañas
 - **Chat:** selecciona un modo/modelo tocando el chip inferior.

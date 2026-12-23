@@ -12,7 +12,7 @@ Extensión local (`local.vsc-mobile-bridge` **`v0.3.1`**) que conecta **VS Code 
      - Host AHP (`host/server.mjs` en `127.0.0.1:8765`).
      - Interfaz web Vite (`127.0.0.1:5173`).
      - Servidor `adb` y túneles `adb reverse` (`5173` y `8765`, con reintentos USB).
-   - **Estado y clave fija:** muestra si cada servicio está activo, el `ID de equipo` y permite copiar o rotar la clave fija (`.vsc-bridge/host-auth.json`).
+   - **URL, estado y clave fija (8 dígitos):** muestra en el panel, en el *tooltip* y en la notificación la URL (`ws://127.0.0.1:8765` / `http://127.0.0.1:5173`), el estado por servicio, el `ID de equipo` y la clave de 8 dígitos (`.vsc-bridge/host-auth.json`), con copia a 1 click y rotación.
    - **Auto-inicio opcional:** configurable con `vscMobileBridge.autoStart` (activado por defecto).
 2. **Puente de chat y modelos con VS Code:**
    - Expone los modelos registrados en VS Code (`vscode.lm.selectChatModels()`) en `GET /models`.
@@ -59,7 +59,7 @@ Después de instalar, recarga VS Code una vez: **`Ctrl+Shift+P` → `Developer: 
 | `VSC Mobile: Apagar todo` | `vscMobileBridge.stop` | Detiene los procesos gestionados por la extensión y cierra el puente |
 | `VSC Mobile: Reiniciar todo` | `vscMobileBridge.restart` | Apaga y vuelve a iniciar todos los servicios |
 | `VSC Mobile: Abrir terminal enlazada 2 vías` | `vscMobileBridge.mirrorTerminal` | Crea/muestra la terminal **`VSC Mobile`** con `Start-Transcript` (Windows) |
-| `VSC Mobile: Ver estado y clave fija` | `vscMobileBridge.status` | Muestra estado por puerto, `ID de equipo` y permite copiar la clave fija |
+| `VSC Mobile: Ver estado y clave fija` | `vscMobileBridge.status` | Muestra URL, estado por puerto, clave de 8 dígitos e `ID de equipo`, con botones para copiar URL y clave |
 
 Además, el menú de la barra inferior incluye acciones para **Rotar clave fija**, **Reaplicar túneles USB (`adb reverse`)**, **Activar/Desactivar `autoStart`**, **Configurar ruta del proyecto** y **Ver logs** (`OutputChannel: VSC Mobile`).
 

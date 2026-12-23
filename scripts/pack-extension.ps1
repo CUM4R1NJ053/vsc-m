@@ -1,4 +1,4 @@
-# Script para empaquetar e instalar la extensión VSC Mobile Bridge
+﻿# Script para empaquetar e instalar la extensión VSC Mobile Bridge
 # Ejecutar desde la raíz del proyecto vsc-m
 
 param(
@@ -51,7 +51,7 @@ foreach ($pair in $entries) {
 $zip.Dispose()
 $fs.Close()
 
-Write-Host "✓ VSIX creado: $vsix" -ForegroundColor Green
+Write-Host "[OK] VSIX creado: $vsix" -ForegroundColor Green
 
 # Instalar si se solicita
 if ($Install) {
@@ -60,7 +60,7 @@ if ($Install) {
         $installArgs += "--force"
     }
     code $installArgs
-    Write-Host "✓ Extensión instalada. Recarga VS Code: Ctrl+Shift+P → Developer: Reload Window" -ForegroundColor Yellow
+    Write-Host "[OK] Extension instalada. Recarga VS Code: Ctrl+Shift+P -> Developer: Reload Window" -ForegroundColor Yellow
 }
 else {
     Write-Host "Para instalar manualmente:" -ForegroundColor Yellow
