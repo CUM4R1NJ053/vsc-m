@@ -1113,7 +1113,7 @@ async function createAgents(options, workspaceDir) {
 
     const pendingTurnsByDir = new Map();
 
-    agents.push(
+    agents.unshift(
       buildAgent({
         provider: 'vscode-chat',
         displayName: 'VS Code (sincronizado)',
