@@ -222,10 +222,9 @@ try {
     initialSubscriptions: ['ahp-root://']
   });
   const qRoot = qInit.snapshots?.find((s) => s.resource === 'ahp-root://');
-  assert.equal(
-    qRoot?.state?.agents?.[0]?.provider,
-    'vscode-chat',
-    'vscode-chat (sincronizado) debe ser el proveedor predeterminado cuando enableVsc=true'
+  assert.ok(
+    qRoot?.state?.agents?.some((a) => a.provider === 'agente-vsc'),
+    'agente-vsc debe registrarse cuando enableVsc=true y existe queueDir'
   );
   await qClient.request('createSession', { channel: 'ahp-session:/e2e-q', provider: 'agente-vsc' });
   const sSub = await qClient.subscribe('ahp-session:/e2e-q');
@@ -600,6 +599,11 @@ try {
     protocolVersions: SUPPORTED_PROTOCOL_VERSIONS,
     initialSubscriptions: ['ahp-root://']
   });
+  assert.equal(
+    init.snapshots?.[0]?.state?.agents?.[0]?.provider,
+    'vscode-chat',
+    'vscode-chat (sincronizado) debe ser el proveedor predeterminado cuando enableVsc=true'
+  );
   const vscAgent = init.snapshots?.[0]?.state?.agents?.find((a) => a.provider === 'vscode-chat');
   assert.ok(vscAgent && vscAgent.models.some((m) => m.id === 'freellmapi/gemini-3.5-flash'));
   assert.ok(vscAgent.description.includes('VS Code 1.108.2'));
