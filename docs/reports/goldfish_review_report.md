@@ -2,9 +2,9 @@
 
 **Status:** resolved (15 `PROPOSE FIX` aplicados el 22/12/2026 en la raíz de `vsc-m/`; 3 `ESCALATE` abiertos en `PLAN_MAESTRO.md` §2)  
 **Targets:**
-- [PLAN_MAESTRO.md](file:///c:/Users/ADMIN/Desktop/vsc-m/PLAN_MAESTRO.md) (`full file`)
-- [FASE_0_PRUEBAS.md](file:///c:/Users/ADMIN/Desktop/vsc-m/FASE_0_PRUEBAS.md) (`full file`)
-- [templates/copilot-instructions.md](file:///c:/Users/ADMIN/Desktop/vsc-m/templates/copilot-instructions.md) (`full file`)
+- [PLAN_MAESTRO.md](PLAN_MAESTRO.md) (`full file`)
+- [FASE_0_PRUEBAS.md](FASE_0_PRUEBAS.md) (`full file`)
+- [templates/copilot-instructions.md](../../templates/copilot-instructions.md) (`full file`)
 
 **Veredictos crudos de los 3 revisores Goldfish aislados (contexto limpio, solo lectura):**
 - `egm-comprehension`: **`comprehension unclear`** (14 hallazgos: 3 Blocker, 9 Major, 2 Nit)

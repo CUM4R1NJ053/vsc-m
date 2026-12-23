@@ -1,58 +1,88 @@
-# VSC Mobile Bridge
+# VSC Mobile Bridge (Extensión de VS Code)
 
-Extensión de VS Code que convierte tu editor en el centro de control para desarrollar y sincronizar apps móviles.
+Extensión local (`local.vsc-mobile-bridge` **`v0.3.1`**) que conecta **VS Code (`>= 1.90.0`)** con **VSC Mobile** en Android (`10–16+`), sin modificar ni obligar a actualizar VS Code (probada en **`1.108.2`** sobre Windows 10 LTSB).
 
-## Qué hace
+---
 
-**Control a 1 click desde la barra inferior:** muestra `VSC Mobile: ON` / `PARCIAL` / `OFF` y gestiona automáticamente:
-- Puente local de VS Code (`127.0.0.1`)
-- Host AHP (`127.0.0.1:8765`)
-- Interfaz web Vite (`127.0.0.1:5173`)
-- Servidor ADB y túneles `adb reverse`
+## Qué hace realmente
 
-**Sincronización 2 vías:** sincroniza conversaciones, modelo IA y terminal entre PC y móvil.
+1. **Panel de control a 1 click en la barra inferior** (`VSC Mobile: ON` / `PARCIAL` / `OFF`):
+   - **Encender / apagar / reiniciar** los servicios locales que gestiona la extensión:
+     - Puente HTTP local de VS Code (`127.0.0.1`, puerto dinámico con token aleatorio por sesión).
+     - Host AHP (`host/server.mjs` en `127.0.0.1:8765`).
+     - Interfaz web Vite (`127.0.0.1:5173`).
+     - Servidor `adb` y túneles `adb reverse` (`5173` y `8765`, con reintentos USB).
+   - **Estado y clave fija:** muestra si cada servicio está activo, el `ID de equipo` y permite copiar o rotar la clave fija (`.vsc-bridge/host-auth.json`).
+   - **Auto-inicio opcional:** configurable con `vscMobileBridge.autoStart` (activado por defecto).
+2. **Puente de chat y modelos con VS Code:**
+   - Expone los modelos registrados en VS Code (`vscode.lm.selectChatModels()`) en `GET /models`.
+   - Cambia el modelo activo del chat con `POST /model` (`workbench.action.chat.open` + `modelSelector`).
+   - Envía mensajes dentro del chat abierto (`POST /chat/send`) o abre uno nuevo (`POST /chat/new`).
+   - *(El historial de respuestas lo lee `host/server.mjs` desde `workspaceStorage/*/chatSessions/*.json`.)*
+3. **Terminal integrada enlazada (PC ↔ móvil):**
+   - Usa la API estable **`shellIntegration`** (`onDidStartTerminalShellExecution`, VS Code `>= 1.93`) para reflejar salida de cualquier terminal que tenga integración activa.
+   - En Windows sin `shellIntegration` (por ejemplo **Windows 10 LTSB `14393`**, sin ConPTY), abre una terminal dedicada llamada **`VSC Mobile`** con **`Start-Transcript`** para espejar en tiempo real tanto lo escrito en PC como lo enviado desde el móvil.
 
-**Terminal compartida:** refleja comandos y salida entre PC y móvil.
+> **Estado experimental en `extension.js`:** existen rutas HTTP `/file/approveModification` y `/file/rejectModification` que invocan comandos (`vscMobileBridge.approveModification` / `vscMobileBridge.rejectModification`) **todavía no registrados** en `package.json` ni en `activate()`. No están listas para uso general.
 
-## Comandos
+---
 
-| Comando | Descripción |
-|---------|-------------|
-| `VSC Mobile: Encender todo` | Levanta puente, Host AHP (8765), Web App (5173), ADB y túneles |
-| `VSC Mobile: Apagar todo` | Detiene procesos y cierra el puente |
-| `VSC Mobile: Reiniciar todo` | Apaga y vuelve a encender todo limpio |
-| `VSC Mobile: Ver estado` | Muestra estado por servicio y clave fija |
-| `VSC Mobile: Abrir terminal enlazada` | Terminal compartida 2 vías |
+## Requisitos
 
-## Instalación
+- **VS Code `>= 1.90.0`** (no requiere actualizar si usas `1.108.2` o similar).
+- **Node.js `>= 22.12.0`**.
+- **Repositorio `vsc-m`** clonado con `npm install` ejecutado.
+- *(Opcional)* **`adb`** (`platform-tools`) en el `PATH` para túneles USB o ADB por Wi-Fi.
 
-Empaqueta e instala `companion-ext/` como `.vsix`:
+---
+
+## Instalación (desde la raíz de `vsc-m`)
+
+**Windows (PowerShell):**
 
 ```powershell
-# Ejecutar desde la raíz del proyecto vsc-m
-.\scripts\pack-extension.ps1
-# O manualmente:
-code --install-extension companion-ext\extension.vsix --force
+.\scripts\pack-extension.ps1 -Install -Force
 ```
 
-## Uso
+Si prefieres generar el `.vsix` primero e instalarlo manualmente, el script imprime la ruta exacta creada en `%TEMP%\vsc-mobile-bridge-0.3.1.vsix`.
 
-Haz click en **`VSC Mobile: ON`** en la barra de estado inferior para abrir el panel de control.
+Después de instalar, recarga VS Code una vez: **`Ctrl+Shift+P` → `Developer: Reload Window`**.
 
-## Conexión sin cable USB
+---
 
-Usa Tailscale o ADB por Wi-Fi para conectarte sin USB:
+## Comandos y ajustes
 
-```bash
-# ADB por WiFi (misma red)
-adb tcpip 5555
-adb connect <IP-TELÉFONO>:5555
-adb reverse tcp:5173 tcp:5173
-adb reverse tcp:8765 tcp:8765
-```
+| Comando (Command Palette) | ID | Función |
+| :--- | :--- | :--- |
+| `VSC Mobile: Panel de control` | `vscMobileBridge.menu` | Abre el menú rápido desde la barra inferior |
+| `VSC Mobile: Encender todo` | `vscMobileBridge.start` | Inicia puente, Host AHP (`8765`), Vite (`5173`), ADB y túneles |
+| `VSC Mobile: Apagar todo` | `vscMobileBridge.stop` | Detiene los procesos gestionados por la extensión y cierra el puente |
+| `VSC Mobile: Reiniciar todo` | `vscMobileBridge.restart` | Apaga y vuelve a iniciar todos los servicios |
+| `VSC Mobile: Abrir terminal enlazada 2 vías` | `vscMobileBridge.mirrorTerminal` | Crea/muestra la terminal **`VSC Mobile`** con `Start-Transcript` (Windows) |
+| `VSC Mobile: Ver estado y clave fija` | `vscMobileBridge.status` | Muestra estado por puerto, `ID de equipo` y permite copiar la clave fija |
+
+Además, el menú de la barra inferior incluye acciones para **Rotar clave fija**, **Reaplicar túneles USB (`adb reverse`)**, **Activar/Desactivar `autoStart`**, **Configurar ruta del proyecto** y **Ver logs** (`OutputChannel: VSC Mobile`).
+
+| Ajuste | Tipo | Por defecto | Descripción |
+| :--- | :--- | :--- | :--- |
+| `vscMobileBridge.autoStart` | `boolean` | `true` | Inicia automáticamente los servicios al abrir VS Code |
+| `vscMobileBridge.projectPath` | `string` | `""` | Ruta local del repo `vsc-m` (se detecta al abrir la carpeta del proyecto) |
+
+---
+
+## Seguridad
+
+- El servidor HTTP escucha únicamente en **`127.0.0.1`** con puerto efímero y requiere un token Bearer aleatorio por sesión guardado en `%LOCALAPPDATA%\vsc-mobile-bridge\bridge-<hash>.json` (se elimina al detener el puente).
+- No usa proposed APIs (`onDidWriteTerminalData`) ni modifica binarios de VS Code.
+- No lee ni expone tus API keys de proveedores de IA.
+- El archivo temporal de transcript (`%TEMP%\vsc-mobile-term-*.log`) se elimina al cerrar la terminal `VSC Mobile` o desactivar la extensión.
+
+---
 
 ## Archivos
 
-- `extension.js` - Código de la extensión
-- `package.json` - Configuración del paquete
-- `README.md` - Este documento
+- `extension.js` — Lógica de la extensión, servidor loopback y gestión de procesos.
+- `package.json` — Manifiesto (`local.vsc-mobile-bridge` `0.3.1`), comandos y ajustes.
+- `README.md` — Este documento.
+
+Para la guía completa de la app móvil, conexión sin USB y arquitectura general, consulta el [README principal](../README.md).

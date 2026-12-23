@@ -1,0 +1,37 @@
+name: Solicitud de función
+description: Propón una mejora o nueva capacidad para VSC Mobile
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: ¿Qué problema resuelve o qué necesidad cubre?
+      placeholder: Describe el caso de uso real (en el móvil, en VS Code, conexión remota, etc.).
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Solución propuesta
+      placeholder: Explica cómo imaginas que debería funcionar para el usuario.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: cost
+    attributes:
+      label: ¿Mantiene el objetivo de costo $0 y compatibilidad Android 10+ / VS Code 1.90+?
+      options:
+        - Sí, $0 y compatible
+        - No estoy seguro (requiere evaluación)
+        - Requiere servicio externo opcional
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternativas consideradas o contexto adicional
+      required: false

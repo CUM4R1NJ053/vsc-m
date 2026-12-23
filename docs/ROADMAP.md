@@ -1,0 +1,66 @@
+# Roadmap y estrategia de releases
+
+Hoja de ruta consolidada con [`docs/reports/PLAN_MAESTRO.md`](reports/PLAN_MAESTRO.md), reflejando con honestidad qué está **listo**, qué está **en curso / experimental** y qué está **pendiente**.
+
+---
+
+## Fases
+
+### Fase 1 — Núcleo local `$0` y sincronización en VS Code *(Completada en su base; pulido en curso)*
+- **Listo:**
+  - Cliente Preact + Vite + TypeScript + Capacitor `8.7.1` (`minSdkVersion=29`, `targetSdkVersion=36`).
+  - Host AHP Node 22 (`host/server.mjs`) en `127.0.0.1:8765` con clave fija tipo AnyDesk (`.vsc-bridge/host-auth.json`, `--rotate-key`).
+  - Extensión puente `companion-ext/` `v0.3.1` con control a 1 click (`ON / PARCIAL / OFF`), auto-inicio y espejo de terminal (`shellIntegration` + `Start-Transcript`).
+  - Sincronización 2 vías de chat y modelo en VS Code `1.108.2` (sin actualizar).
+  - Explorador de archivos de solo lectura con bloqueo de secretos y cola offline sin auto-envío.
+  - CI principal `.github/workflows/ci.yml` + 12 pruebas unitarias + suite E2E WebSocket.
+- **Por cerrar:**
+  - Corregir `scripts/package-vsix.mjs` para que funcione en Windows, Linux y macOS sin dependencias extra.
+  - Finalizar o revertir el prototipo experimental de aprobar/rechazar ediciones en `src/app.tsx` (`typecheck` en verde).
+  - Limpiar workflows duplicados (`android.yml`, `build-apk.yml`, `Build_apk.yml`) y unificar `ci.yml`.
+  - Unificar numeración de versiones entre `package.json`, `android/app/build.gradle`, `companion-ext/package.json` y la etiqueta visual.
+
+### Fase 2 — Experiencia móvil completa y primer APK firmado (`v0.1.0`) *(Pendiente)*
+- Diffs legibles (`ahp-changeset:/`) y aprobaciones reales de cambios con expiración/alcance/revocación.
+- Firmar APK de release mediante **GitHub Secrets** y publicar en **GitHub Releases** (compatible con Obtainium, `$0`).
+- Matriz de pruebas en dispositivos reales: Android `10` (API `29`), `13 Go` (Infinix Smart 8), `14` (API `34`) y `16` (API `36`).
+- Capturas reales, diagrama gráfico y vídeo demostrativo de 30–60 segundos en `docs/assets/`.
+
+### Fase 3 — Seguridad fuerte *(Pendiente — decisión abierta `Issue 1`)*
+- Guardar credenciales en **`AndroidKeyStore` + `BiometricPrompt` (`CryptoObject`)** en lugar de `localStorage`.
+- Definir el rol exacto de un componente `companion/` para remoto:
+  - Opción A: proxy inverso obligatorio antes de exponer cualquier host.
+  - Opción B: helper local opcional para hooks y `git worktree`.
+
+### Fase 4 — Acceso remoto sin fricción y multimodal *(Pendiente — decisión abierta `Issue 2`)*
+- Soporte de orígenes configurables para `Tailscale serve` / dominios `wss://` propios.
+- Emparejamiento por QR (nota: `qrcode` y `jsqr` ya están en `package.json`, pero la interfaz QR aún **no** está implementada).
+- Notificaciones push ciegas (BYO `ntfy` / FCM vs backend gratuito propio).
+- Adjuntos de imagen/capturas con selector de fotos Android (`Photo Picker`).
+
+### Fase 5 — Distribución pública *(Opcional)*
+- **`$0`:** GitHub Releases + Obtainium.
+- **Google Play (`$25 USD` único opcional):** política de privacidad publicada, Data Safety, modo demo offline y 15–20 testers (mínimo 12) durante 14 días continuos.
+
+---
+
+## Estructura sugerida para Releases y Changelog
+
+Actualmente **no existen releases publicados**. Cuando se publique el primero, se recomienda:
+
+1. **Versionado SemVer independiente y claro** (por ejemplo tags `v0.1.0`, `v0.2.0` para app/host y `ext-v0.3.2` si la extensión se publica aparte, o alinear ambas en `v0.2.0`).
+2. **Crear `CHANGELOG.md`** siguiendo [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/):
+   ```markdown
+   ## [Unreleased]
+   ### Añadido
+   ### Cambiado
+   ### Corregido
+   ### Seguridad
+
+   ## [0.1.0] - AAAA-MM-DD
+   - Primer APK firmado y extensión `.vsix` adjunta en GitHub Releases.
+   ```
+3. **Adjuntos recomendados por cada GitHub Release:**
+   - `vsc-mobile-vX.Y.Z.apk` (firmado) + `SHA256SUMS.txt`.
+   - `vsc-mobile-bridge-X.Y.Z.vsix` (con `README.md` incluido).
+   - Notas cortas en español: *Qué cambió*, *Compatibilidad probada*, *Cómo actualizar*, *Limitaciones conocidas*.

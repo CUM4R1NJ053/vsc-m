@@ -4,8 +4,8 @@
 **Estado:** `FASE 1 INICIADA EN LOCAL` — **Cambio crítico de arquitectura:** este equipo corre **Windows 10 Enterprise 2016 LTSB (Build `14393`)** con **Intel Core i5-2400** y **`VS Code 1.108.2` fijo** (no se actualiza). Por eso el host en PC **ya no depende de `code agent host` (`1.129+`)**, sino de un **host AHP independiente en Node 22** compatible tanto con `VS Code 1.108.2` como con cualquier `code agent host` futuro (`1.129+`).
 
 **Documentos relacionados:**
-- Histórico de los 3 PDFs y reporte Goldfish resuelto: [goldfish_review_report.md](file:///c:/Users/ADMIN/Desktop/vsc-m/goldfish_review_report.md)
-- Guía de pruebas manuales (actualizada para equipos con VS Code `1.129+` o host Node 22): [FASE_0_PRUEBAS.md](file:///c:/Users/ADMIN/Desktop/vsc-m/FASE_0_PRUEBAS.md)
+- Histórico de los 3 PDFs y reporte Goldfish resuelto: [goldfish_review_report.md](goldfish_review_report.md)
+- Guía de pruebas manuales (actualizada para equipos con VS Code `1.129+` o host Node 22): [FASE_0_PRUEBAS.md](FASE_0_PRUEBAS.md)
 
 ---
 

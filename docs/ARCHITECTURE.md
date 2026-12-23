@@ -1,0 +1,107 @@
+# Arquitectura técnica
+
+VSC Mobile está diseñado como un **cliente ligero Android (`10–16+`)** que habla el protocolo estándar **`@microsoft/agent-host-protocol@1.1.0` (AHP)** sobre WebSocket JSON-RPC, desacoplado de la versión de VS Code.
+
+---
+
+## Diagrama general
+
+```mermaid
+flowchart LR
+    M["Teléfono Android 10–16+\n(Preact + Vite + TS + Capacitor 8.7.1)"]
+    W["WebSocket JSON-RPC\nws://127.0.0.1:8765 (USB)\no wss:// (Tailscale/remoto)"]
+    H["host/server.mjs\nNode 22 + @ahpd/sdk@0.17.1"]
+    E["companion-ext/\nlocal.vsc-mobile-bridge v0.3.1\n(127.0.0.1 + Bearer token)"]
+    V["VS Code 1.90–1.128.x\n(Chat + modelos + terminal)"]
+    Q["hermes.agente-vsc\n(cola opcional)"]
+    F["FreeLLMAPI local\n(/v1/chat/completions)"]
+    T["Shell local\n(PowerShell / bash)"]
+
+    M <-->|AHP 1.1.0| W
+    W <--> H
+    H <-->|HTTP loopback + chatSessions/*.json| E
+    E <--> V
+    H -.->|JSON en disco| Q
+    H -.->|Solo móvil| F
+    H -.->|Fallback| T
+```
+
+---
+
+## Componentes y responsabilidades
+
+### 1. Cliente móvil (`src/`)
+- **`src/main.tsx`:** verifica soporte mínimo del WebView (`WebSocket`, `localStorage`) para Android 10 (Chromium `77+`).
+- **`src/app.tsx`:** interfaz de 4 pestañas (**Chat**, **Archivos**, **Terminal**, **Actividad**), drawer de conversaciones, selector buscable de modelos/agentes, hoja de conexión con clave fija persistente y etiquetas de sincronización (`En ambos · VS Code`, `Desde VS Code (PC)`, `Solo móvil`).
+- **`src/client.ts`:** cliente AHP sobre `WebSocketTransport`, validación `ws://` loopback vs `wss://`, limpieza de `?tkn=`, cambio de modelo (`chat/configChanged`), helpers de terminal (`extractTerminalText`, `extractTerminalCwd`, truncado `60 KB`) y formato del badge `VSC-V1.0.0 (<vscodeVersion>)`.
+- **`src/queue.ts`:** cola offline persistida en `localStorage` (`PENDIENTE`, `ENVIANDO`, `ESTADO_DESCONOCIDO`), sin auto-envío al reconectar y con fallback de IDs cuando `crypto.randomUUID` no existe (Android 10).
+- **`src/icons.tsx` / `src/styles.css`:** iconos SVG minimalistas y hoja de estilos oscura pensada para pantallas pequeñas con `env(safe-area-inset-*)` y fallback `vh`/`dvh`.
+- **`src/queue.test.ts`:** 12 pruebas unitarias en Vitest (cola, URLs, `chatReducer`, URIs, `modelId`, terminal ANSI/cwd, badges).
+
+### 2. Host AHP en PC (`host/`)
+- **`host/server.mjs`:** servidor AHP independiente en Node 22 (`@ahpd/sdk@0.17.1`) ligado estrictamente a `127.0.0.1:8765`:
+  - **Auth fija tipo AnyDesk:** `.vsc-bridge/host-auth.json` (`hostId`, `token`, `createdAt`), rotación con `--rotate-key`.
+  - **Proveedores registrados (`enableVsc: true`):**
+    1. `vscode-chat` (**predeterminado**): reutiliza el chat abierto mediante `companion-ext/`, lee turnos desde `%APPDATA%\Code\User\workspaceStorage\*\chatSessions\*.json`, sincroniza el modelo en ambos lados y marca `_meta.syncedVsCode`.
+    2. `agente-vsc` *(si existe la cola)*: puente de tareas hacia `C:\Users\ADMIN\.agents\agente-vsc\cola`.
+    3. `freellmapi` *(si está configurado en `settings.json`)*: streaming directo con historial de los últimos 12 turnos y `/v1/models`.
+    4. `local-echo`: simulador local para pruebas de streaming y cancelación.
+  - **Recursos de archivos (`createSafeResources`):** lectura de solo lectura vía AHP con bloqueo de archivos sensibles.
+  - **Terminales (`ahp-terminal:`):** `ahp-terminal:/vscode` enlaza con la terminal integrada de VS Code vía `companion-ext/`; el resto abre `shellTerminals()` en la carpeta del workspace.
+- **`host/e2e-smoke.mjs`:** prueba end-to-end real por WebSocket usando carpetas temporales y mocks HTTP (auth fija/rotación, `401/403`, bloqueo `.env`, streaming/cancelación, cola `agente-vsc`, historial multi-turno, terminal con `cwd`, sync 2 vías de chat/modelo/terminal y manejo de `HTTP 500`).
+
+### 3. Extensión puente de VS Code (`companion-ext/`)
+- **`companion-ext/package.json` (`0.3.1`):** registra comandos `vscMobileBridge.{menu,start,stop,restart,mirrorTerminal,status}` y ajustes `autoStart` / `projectPath`.
+- **`companion-ext/extension.js`:**
+  - Ciclo de vida 1-click desde la barra inferior (`VSC Mobile: ON / PARCIAL / OFF`).
+  - Lanza y detiene `host/server.mjs`, `vite` y `adb nodaemon server` + `adb reverse` (`5173` y `8765`).
+  - Endpoints loopback protegidos con Bearer token: `/status`, `/models`, `/model`, `/chat/new`, `/chat/send`, `/terminal/state`, `/terminal/send`, `/terminal/select`, `/terminal/new`, `/terminal/clear` *(más rutas experimentales sin comandos registrados: `/file/approveModification`, `/file/rejectModification`)*.
+  - Espejo de terminal: `shellIntegration` nativa (VS Code `>= 1.93`) + fallback `Start-Transcript` en la terminal `VSC Mobile` para Windows sin ConPTY.
+
+### 4. Capa Android y CI
+- **`capacitor.config.ts`:** `io.vscmobile.ahp`, `minWebViewVersion: 77`, `androidScheme: 'http'` solo con `CAP_ENV=dev` y `'https'` por defecto en release.
+- **`android/variables.gradle`:** `minSdkVersion = 29`, `compileSdkVersion = 36`, `targetSdkVersion = 36` (validado por `scripts/check-android-sdk.mjs`).
+- **`android/app/src/debug/`:** `network_security_config.xml` con cleartext permitido **solo** para `127.0.0.1` y `localhost`.
+- **`.github/workflows/ci.yml`:** pipeline principal (`Node 22`, `typecheck`, `test`, `test:e2e`, `build`, `check:android`, `cap sync android`, `JDK 21`, `SDK 36`, `assembleDebug`, retención 7 días).
+
+---
+
+## Estructura del repositorio
+
+```text
+vsc-m/
+├── src/                      # App móvil Preact + TypeScript
+├── host/                     # Host AHP independiente (Node 22) + E2E smoke test
+├── companion-ext/            # Extensión puente y control 1-click de VS Code
+├── android/                  # Proyecto Android generado por Capacitor 8.7.1
+├── scripts/                  # check-android-sdk.mjs, pack-extension.ps1, package-vsix.mjs*
+├── templates/                # Plantilla copilot-instructions.md
+├── docs/
+│   ├── INSTALLATION.md       # Guía de instalación (3 rutas)
+│   ├── CONNECTIONS.md        # USB, ADB Wi-Fi, Tailscale y túneles
+│   ├── TROUBLESHOOTING.md    # Solución de errores frecuentes
+│   ├── SECURITY.md           # Modelo de seguridad y advertencias
+│   ├── ARCHITECTURE.md       # Este documento
+│   ├── ROADMAP.md            # Hoja de ruta y estructura de releases
+│   ├── assets/               # Marcadores y guía de capturas/vídeo
+│   └── reports/              # Plan maestro v4, kit Fase 0 y revisión Goldfish
+├── .github/
+│   ├── workflows/            # ci.yml (principal) + workflows antiguos/duplicados
+│   └── ISSUE_TEMPLATE/       # Plantillas de bug report y feature request
+├── CONTRIBUTING.md
+├── PRIVACY.md
+├── LICENSE.txt               # MIT License
+├── README.md                 # Entrada principal en español
+└── README.es.md              # Redirección al README principal
+```
+
+*\* `scripts/package-vsix.mjs` requiere corrección (CJS/`zip-a`); usa `scripts/pack-extension.ps1` en Windows.*
+
+---
+
+## Documentación histórica avanzada
+
+Los análisis previos y decisiones de arquitectura (`EGM`, `ECC`, `Ponytail`) se conservan en:
+- [`docs/reports/PLAN_MAESTRO.md`](reports/PLAN_MAESTRO.md)
+- [`docs/reports/FASE_0_PRUEBAS.md`](reports/FASE_0_PRUEBAS.md)
+- [`docs/reports/goldfish_review_report.md`](reports/goldfish_review_report.md)

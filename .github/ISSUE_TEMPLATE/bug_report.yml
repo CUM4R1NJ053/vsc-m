@@ -1,0 +1,70 @@
+name: Reporte de error
+description: Informa sobre un fallo en la app móvil, el host AHP o la extensión de VS Code
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Gracias por reportar un problema. **Nunca pegues claves fijas, tokens, archivos `.env` ni API keys.**
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Descripción del problema
+      description: Explica brevemente qué ocurrió y qué esperabas que pasara.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Pasos para reproducir
+      placeholder: |
+        1. Abrir VS Code con la extensión VSC Mobile: ON
+        2. Conectar el teléfono por USB / Tailscale
+        3. ...
+    validations:
+      required: true
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Componente afectado
+      options:
+        - App móvil (Android / navegador)
+        - Extensión de VS Code (companion-ext)
+        - Host AHP (host/server.mjs)
+        - Conexión (USB / ADB Wi-Fi / Tailscale)
+        - Documentación / Scripts / CI
+    validations:
+      required: true
+
+  - type: input
+    id: versions
+    attributes:
+      label: Versiones
+      placeholder: "Ej.: Android 13 (Infinix Smart 8) · VS Code 1.108.2 · Extensión 0.3.1 · Node 22.14.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: connection
+    attributes:
+      label: Tipo de conexión
+      options:
+        - Cable USB (adb reverse)
+        - ADB por Wi-Fi
+        - Tailscale Personal (wss://)
+        - Otro túnel wss://
+    validations:
+      required: false
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Registros o capturas (sin secretos)
+      description: Pega el error exacto del OutputChannel "VSC Mobile" o de la consola (borra cualquier token).
+      render: shell
+    validations:
+      required: false
