@@ -1,8 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-  <!-- Debug loopback only (adb reverse USB). Release builds must use wss://. -->
-  <domain-config cleartextTrafficPermitted="true">
-    <domain includeSubdomains="false">127.0.0.1</domain>
-    <domain includeSubdomains="false">localhost</domain>
-  </domain-config>
+  <!-- Debug builds only: allows loopback (adb reverse) and private LAN ws:// (enforced in src/client.ts). Release builds remain TLS/wss:// only. -->
+  <base-config cleartextTrafficPermitted="true" />
 </network-security-config>

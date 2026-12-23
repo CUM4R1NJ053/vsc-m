@@ -1501,16 +1501,25 @@ export async function listQueueCounts(queueDir = DEFAULT_QUEUE_DIR) {
   return counts;
 }
 
+function parseAllowedOrigins(extraRaw) {
+  if (!extraRaw) return [...DEFAULT_ORIGINS];
+  const extras = String(extraRaw)
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return Array.from(new Set([...DEFAULT_ORIGINS, ...extras]));
+}
+
 export async function startLocalHost(options = {}) {
   const port = resolvePort(options.port ?? process.env.AHP_HOST_PORT);
-  const hostAddr = '127.0.0.1';
+  const hostAddr = String(options.host ?? process.env.AHP_HOST_BIND ?? '127.0.0.1').trim() || '127.0.0.1';
   const auth = await loadOrCreateHostAuth({
     authFile: options.authFile ?? DEFAULT_AUTH_FILE,
     envToken: options.token ?? process.env.AHP_HOST_TOKEN,
     rotateKey: options.rotateKey ?? false
   });
   const workspaceDir = options.workspaceDir ?? process.cwd();
-  const origins = options.origins ?? DEFAULT_ORIGINS;
+  const origins = options.origins ?? parseAllowedOrigins(process.env.AHP_ALLOWED_ORIGINS);
 
   const agents = await createAgents(options, workspaceDir);
   const enableTerminals = options.enableTerminals ?? true;
@@ -1564,7 +1573,8 @@ export async function startLocalHost(options = {}) {
   );
 
   const actualPort = listener.port ?? port;
-  const wsUrl = `ws://${hostAddr}:${actualPort}`;
+  const connectHost = hostAddr === '0.0.0.0' || hostAddr === '::' ? '127.0.0.1' : hostAddr;
+  const wsUrl = `ws://${connectHost}:${actualPort}`;
   return {
     port: actualPort,
     host: hostAddr,
@@ -1588,7 +1598,10 @@ const isDirectRun =
 if (isDirectRun) {
   const rotateKey = process.argv.includes('--rotate-key');
   const running = await startLocalHost({ enableVsc: true, rotateKey });
-  console.log(`AHP local host listo en ${running.wsUrl} (solo loopback 127.0.0.1)`);
+  const isLoopback = running.host === '127.0.0.1' || running.host === 'localhost' || running.host === '::1';
+  console.log(
+    `AHP local host listo en ${running.wsUrl} (bind ${running.host}${isLoopback ? ', solo loopback' : ', RED LOCAL — ws:// sin cifrado TLS'})`
+  );
   console.log(`ID de equipo: ${running.hostId}`);
   console.log(`Clave fija (${running.authSource}): ${running.token}`);
   console.log(`(Para regenerarla en cualquier momento: npm run host -- --rotate-key)`);

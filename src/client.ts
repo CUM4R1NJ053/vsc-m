@@ -49,6 +49,20 @@ export function formatVscVersionLabel(vscodeVersion?: string, _fallbackVersion?:
 }
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
+
+function isPrivateLanHost(hostname: string): boolean {
+  const h = hostname.toLowerCase();
+  if (LOOPBACK_HOSTS.has(h) || h.endsWith('.local')) return true;
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
+  if (!m) return false;
+  const a = Number(m[1]);
+  const b = Number(m[2]);
+  if (m.slice(1).some((part) => Number(part) > 255)) return false;
+  if (a === 10) return true;
+  if (a === 192 && b === 168) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  return false;
+}
 const MAX_PREVIEW_BYTES = 65_536;
 const MAX_TERMINAL_CHARS = 60_000;
 const ANSI_ESCAPE_RE = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g;
@@ -67,8 +81,8 @@ export function splitWsUrlToken(rawUrl: string): { baseUrl: string; extractedTok
 export function buildWsUrl(baseUrl: string, token: string): string {
   const { baseUrl: cleanBase, extractedToken } = splitWsUrlToken(baseUrl);
   const parsed = new URL(cleanBase);
-  if (parsed.protocol === 'ws:' && !LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase())) {
-    throw new Error('Solo se permite ws:// en loopback (127.0.0.1 / localhost). Usa wss:// para hosts remotos.');
+  if (parsed.protocol === 'ws:' && !isPrivateLanHost(parsed.hostname)) {
+    throw new Error('Solo se permite ws:// en loopback o red local privada (127.0.0.1 / 192.168.x.x / 172.16-31.x.x / 10.x.x.x). Usa wss:// para hosts públicos.');
   }
   const cleanToken = token.trim() || extractedToken;
   if (cleanToken) {

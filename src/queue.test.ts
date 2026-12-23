@@ -131,9 +131,13 @@ describe('client helpers', () => {
   it('validates WS URL scheme, blocks remote cleartext ws://, and strips ?tkn=', () => {
     expect(() => buildWsUrl('http://127.0.0.1:8765', '')).toThrow();
     expect(() => buildWsUrl('ws://example.com:8765', 'secret')).toThrow();
+    expect(() => buildWsUrl('ws://172.32.0.1:8765', 'secret')).toThrow();
 
     expect(buildWsUrl('wss://example.com:8765', 'secret')).toBe('wss://example.com:8765/?tkn=secret');
     expect(buildWsUrl('ws://127.0.0.1:8765', 'abc')).toBe('ws://127.0.0.1:8765/?tkn=abc');
+    expect(buildWsUrl('ws://172.16.125.139:8765', '12345678')).toBe('ws://172.16.125.139:8765/?tkn=12345678');
+    expect(buildWsUrl('ws://192.168.0.10:8765', '12345678')).toBe('ws://192.168.0.10:8765/?tkn=12345678');
+    expect(buildWsUrl('ws://mi-pc.local:8765', '12345678')).toBe('ws://mi-pc.local:8765/?tkn=12345678');
 
     const split = splitWsUrlToken('ws://127.0.0.1:8765/?tkn=secret123&foo=bar');
     expect(split.extractedToken).toBe('secret123');
