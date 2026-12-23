@@ -243,9 +243,14 @@ try {
   const workerSim = (async () => {
     const pendingDir = path.join(tempQueue, 'pendientes');
     const doneDir = path.join(tempQueue, 'completadas');
-    await new Promise((r) => setTimeout(r, 80));
-    const files = (await readdir(pendingDir)).filter((f) => f.endsWith('.json'));
-    assert.equal(files.length, 1);
+    const deadline = Date.now() + 5000;
+    let files = [];
+    while (Date.now() < deadline) {
+      files = (await readdir(pendingDir).catch(() => [])).filter((f) => f.endsWith('.json'));
+      if (files.length > 0) break;
+      await new Promise((r) => setTimeout(r, 40));
+    }
+    assert.equal(files.length, 1, `Se esperaba 1 tarea pendiente, hay ${files.length}`);
     const src = path.join(pendingDir, files[0]);
     const task = JSON.parse(await readFile(src, 'utf8'));
     task.worker = 'Alfa-Test';
@@ -253,19 +258,29 @@ try {
     const dst = path.join(doneDir, files[0]);
     await rename(src, dst);
     await writeFile(dst, JSON.stringify(task, null, 2), 'utf8');
-  })();
+  })().catch((err) => {
+    void qClient.unsubscribe(cUri).catch(() => undefined);
+    throw err;
+  });
 
   let finalText = '';
-  for await (const evt of cSub.subscription) {
-    if (evt.type !== 'action') continue;
-    cState = chatReducer(cState, evt.params.action);
-    if (evt.params.action.type === 'chat/turnComplete') {
-      finalText = cState.turns.at(-1).responseParts
-        .filter((p) => p.kind === 'markdown')
-        .map((p) => p.content)
-        .join('');
-      break;
+  const qTimer = setTimeout(() => {
+    void qClient.unsubscribe(cUri).catch(() => undefined);
+  }, 8000);
+  try {
+    for await (const evt of cSub.subscription) {
+      if (evt.type !== 'action') continue;
+      cState = chatReducer(cState, evt.params.action);
+      if (evt.params.action.type === 'chat/turnComplete') {
+        finalText = cState.turns.at(-1).responseParts
+          .filter((p) => p.kind === 'markdown')
+          .map((p) => p.content)
+          .join('');
+        break;
+      }
     }
+  } finally {
+    clearTimeout(qTimer);
   }
   await workerSim;
   assert.ok(finalText.includes('Tarea completada desde worker simulado.'), `Texto inesperado: ${finalText}`);
@@ -411,10 +426,14 @@ try {
     .join('');
 
   const termTimer = setTimeout(() => {
-    void tSub.subscription.close().catch(() => undefined);
+    void errClient.unsubscribe(termUri).catch(() => undefined);
   }, 8000);
   try {
-    errClient.dispatch(termUri, { type: 'terminal/input', data: 'echo AHP_TERM_OK; (Get-Location).Path\r\n' });
+    const termCmd =
+      process.platform === 'win32'
+        ? 'echo AHP_TERM_OK; (Get-Location).Path\r\n'
+        : 'echo AHP_TERM_OK; pwd\n';
+    errClient.dispatch(termUri, { type: 'terminal/input', data: termCmd });
     for await (const evt of tSub.subscription) {
       if (evt.type === 'action' && evt.params.action.type === 'terminal/data') {
         termOut += evt.params.action.data;
@@ -635,7 +654,7 @@ try {
 
   let sawMobileSync = false;
   let sawPcSync = false;
-  const syncDeadline = setTimeout(() => void cSub.subscription.close().catch(() => undefined), 5000);
+  const syncDeadline = setTimeout(() => void syncClient.unsubscribe(cUri).catch(() => undefined), 5000);
   try {
     for await (const evt of cSub.subscription) {
       if (evt.type !== 'action') continue;
@@ -690,7 +709,7 @@ try {
     .map((p) => (p.type === 'command' ? p.output : p.value))
     .join('');
   let sawCwdMove = false;
-  const vtTimer = setTimeout(() => void vtSub.subscription.close().catch(() => undefined), 5000);
+  const vtTimer = setTimeout(() => void syncClient.unsubscribe('ahp-terminal:/vscode').catch(() => undefined), 5000);
   try {
     syncClient.dispatch('ahp-terminal:/vscode', {
       type: 'terminal/input',

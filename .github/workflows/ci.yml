@@ -29,6 +29,7 @@ jobs:
         run: npm test
 
       - name: AHP WebSocket E2E tests
+        timeout-minutes: 2
         run: npm run test:e2e
 
       - name: Build web bundle
