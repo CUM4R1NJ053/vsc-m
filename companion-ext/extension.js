@@ -1,4 +1,4 @@
-'use strict';
+﻿'use strict';
 
 const vscode = require('vscode');
 const http = require('node:http');
@@ -9,10 +9,12 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 
-const EXT_VERSION = '0.3.1';
+const EXT_VERSION = '0.3.3';
 const HOST_PORT = 8765;
 const DEV_PORT = 5173;
 const ADB_PORT = 5037;
+const HOST_WS_URL = `ws://127.0.0.1:${HOST_PORT}`;
+const DEV_WEB_URL = `http://127.0.0.1:${DEV_PORT}`;
 const MAX_TERM_BUFFER = 60_000;
 const ANSI_ESCAPE_RE = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g;
 
@@ -84,6 +86,31 @@ function resolveProjectDir() {
   const remembered = extContext?.globalState.get('projectPath');
   if (typeof remembered === 'string' && isValidProjectDir(remembered)) return remembered;
   return '';
+}
+
+function getLanIpv4() {
+  const ifaces = os.networkInterfaces();
+  const candidates = [];
+  for (const [name, list] of Object.entries(ifaces)) {
+    if (!Array.isArray(list)) continue;
+    const isVirtual = /radmin|vethernet|wsl|docker|virtualbox|vmware|hyper-v|loopback|tailscale/i.test(name);
+    for (const info of list) {
+      if (info && info.family === 'IPv4' && !info.internal && !info.address.startsWith('169.254.')) {
+        candidates.push({ name, address: info.address, isVirtual });
+      }
+    }
+  }
+  const real = candidates.find((c) => !c.isVirtual);
+  return (real || candidates[0])?.address || '';
+}
+
+function getLanWsUrl() {
+  const ip = getLanIpv4();
+  return ip ? `ws://${ip}:${HOST_PORT}` : '';
+}
+
+function isAllowLanEnabled() {
+  return Boolean(vscode.workspace.getConfiguration('vscMobileBridge').get('allowLan', false));
 }
 
 function readAuthFile(projectDir) {
@@ -773,26 +800,33 @@ async function refreshStatusBar() {
   const allOn = st.bridgeUp && st.hostUp && st.devUp;
   const anyOn = st.bridgeUp || st.hostUp || st.devUp;
 
+  const keySuffix = auth?.token ? ` · Clave: ${auth.token}` : '';
   if (allOn) {
-    statusBar.text = '$(broadcast) VSC Mobile: ON';
+    statusBar.text = `$(broadcast) VSC Mobile: ON${keySuffix}`;
     statusBar.backgroundColor = undefined;
     statusBar.color = new vscode.ThemeColor('testing.iconPassed');
   } else if (anyOn) {
-    statusBar.text = '$(warning) VSC Mobile: PARCIAL';
+    statusBar.text = `$(warning) VSC Mobile: PARCIAL${keySuffix}`;
     statusBar.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
     statusBar.color = undefined;
   } else {
-    statusBar.text = '$(circle-slash) VSC Mobile: OFF';
+    statusBar.text = `$(circle-slash) VSC Mobile: OFF${keySuffix}`;
     statusBar.backgroundColor = undefined;
     statusBar.color = undefined;
   }
 
+  const allowLan = isAllowLanEnabled();
+  const lanUrl = allowLan ? getLanWsUrl() : '';
   statusBar.tooltip = [
     `VSC Mobile v${EXT_VERSION} (click para panel de control)`,
+    `URL USB: ${HOST_WS_URL}`,
+    lanUrl ? `URL Red (LAN): ${lanUrl}` : 'Modo Red (LAN): OFF',
+    `URL Web: ${DEV_WEB_URL}`,
+    auth?.token ? `Clave: ${auth.token}` : 'Clave: sin generar aún',
     `Puente VS Code: ${st.bridgeUp ? 'ON' : 'OFF'}`,
-    `Host AHP (8765): ${st.hostUp ? (st.hostManaged ? 'ON' : 'ON (externo)') : 'OFF'}`,
-    `Web App (5173): ${st.devUp ? (st.devManaged ? 'ON' : 'ON (externo)') : 'OFF'}`,
-    `ADB Server (5037): ${st.adbUp ? (st.adbManaged ? 'ON' : 'ON (externo)') : 'OFF'}`,
+    `Host AHP (${HOST_PORT}): ${st.hostUp ? (st.hostManaged ? 'ON' : 'ON (externo)') : 'OFF'}`,
+    `Web App (${DEV_PORT}): ${st.devUp ? (st.devManaged ? 'ON' : 'ON (externo)') : 'OFF'}`,
+    `ADB Server (${ADB_PORT}): ${st.adbUp ? (st.adbManaged ? 'ON' : 'ON (externo)') : 'OFF'}`,
     auth?.hostId ? `ID equipo: ${auth.hostId}` : 'Sin host-auth.json todavía'
   ].join('\n');
   statusBar.show();
@@ -851,15 +885,18 @@ async function startAll(silent = false) {
     const authFile = path.join(projectDir, '.vsc-bridge', 'host-auth.json');
 
     // 1. Host AHP (port 8765)
+    const allowLan = isAllowLanEnabled();
+    const bindHost = allowLan ? '0.0.0.0' : '127.0.0.1';
+    const lanUrl = allowLan ? getLanWsUrl() : '';
     if (await probePort(HOST_PORT)) {
       log(`Host AHP ya activo en 127.0.0.1:${HOST_PORT} (externo o previo).`);
     } else {
-      log(`Iniciando Host AHP (${nodeBin})...`);
+      log(`Iniciando Host AHP (${nodeBin}, bind ${bindHost}${lanUrl ? `, LAN ${lanUrl}` : ''})...`);
       hostProc = spawn(nodeBin, [path.join(projectDir, 'host', 'server.mjs')], {
         cwd: wsPath,
         windowsHide: true,
         shell: false,
-        env: { ...process.env, AHP_AUTH_FILE: authFile }
+        env: { ...process.env, AHP_AUTH_FILE: authFile, AHP_HOST_BIND: bindHost }
       });
       hostProc.stdout?.on('data', (d) => log(`[host] ${String(d).trimEnd()}`));
       hostProc.stderr?.on('data', (d) => log(`[host ERR] ${String(d).trimEnd()}`));
@@ -960,21 +997,43 @@ async function showStatusAndCopyKey() {
   const projectDir = resolveProjectDir();
   const st = await getLiveStatus();
   const auth = readAuthFile(projectDir);
+  const allowLan = isAllowLanEnabled();
+  const lanUrl = allowLan ? getLanWsUrl() : '';
   const summary = [
-    `Puente: ${st.bridgeUp ? 'ON' : 'OFF'} · Host(8765): ${st.hostUp ? 'ON' : 'OFF'} · Web(5173): ${st.devUp ? 'ON' : 'OFF'} · ADB: ${st.adbUp ? 'ON' : 'OFF'}`,
-    auth?.hostId ? `ID: ${auth.hostId}` : 'Sin clave generada aún (enciende el servicio primero).'
-  ].join(' | ');
+    lanUrl ? `URL Red: ${lanUrl}` : '',
+    `URL USB: ${HOST_WS_URL}`,
+    auth?.token ? `Clave: ${auth.token}` : 'Clave: sin generar aún (enciende el servicio primero)',
+    auth?.hostId ? `ID: ${auth.hostId}` : '',
+    `Puente: ${st.bridgeUp ? 'ON' : 'OFF'} · Host(${HOST_PORT}): ${st.hostUp ? 'ON' : 'OFF'} · Web(${DEV_PORT}): ${st.devUp ? 'ON' : 'OFF'} · ADB: ${st.adbUp ? 'ON' : 'OFF'}`
+  ]
+    .filter(Boolean)
+    .join(' | ');
 
   if (auth?.token) {
-    const picked = await vscode.window.showInformationMessage(summary, 'Copiar clave fija', 'Ver logs');
-    if (picked === 'Copiar clave fija') {
+    const buttons = lanUrl
+      ? ['Copiar URL Red', 'Copiar clave', 'Copiar URL USB', 'Ver logs']
+      : ['Copiar clave', 'Copiar URL USB', 'Ver logs'];
+    const picked = await vscode.window.showInformationMessage(summary, ...buttons);
+    if (picked === 'Copiar clave') {
       await vscode.env.clipboard.writeText(auth.token);
-      vscode.window.showInformationMessage('Clave fija copiada al portapapeles.');
+      vscode.window.showInformationMessage(`Clave copiada: ${auth.token}`);
+    } else if (picked === 'Copiar URL Red' && lanUrl) {
+      await vscode.env.clipboard.writeText(lanUrl);
+      vscode.window.showInformationMessage(`URL Red copiada: ${lanUrl}`);
+    } else if (picked === 'Copiar URL USB') {
+      await vscode.env.clipboard.writeText(HOST_WS_URL);
+      vscode.window.showInformationMessage(`URL USB copiada: ${HOST_WS_URL}`);
     } else if (picked === 'Ver logs') {
       output.show();
     }
   } else {
-    vscode.window.showInformationMessage(summary);
+    const picked = await vscode.window.showInformationMessage(summary, 'Copiar URL USB', 'Ver logs');
+    if (picked === 'Copiar URL USB') {
+      await vscode.env.clipboard.writeText(HOST_WS_URL);
+      vscode.window.showInformationMessage(`URL USB copiada: ${HOST_WS_URL}`);
+    } else if (picked === 'Ver logs') {
+      output.show();
+    }
   }
 }
 
@@ -1022,10 +1081,40 @@ async function pickProjectPath() {
 
 async function openControlMenu() {
   const st = await getLiveStatus();
+  const projectDir = resolveProjectDir();
+  const auth = readAuthFile(projectDir);
   const cfg = vscode.workspace.getConfiguration('vscMobileBridge');
   const autoStart = cfg.get('autoStart', true);
+  const allowLan = isAllowLanEnabled();
+  const lanUrl = getLanWsUrl();
 
   const items = [
+    ...(allowLan && lanUrl
+      ? [
+          {
+            label: `$(radio-tower) URL Red (sin cable): ${lanUrl}`,
+            description: 'Click para copiar · Conecta directo por Wi-Fi/red sin ADB',
+            action: 'copyLanUrl'
+          }
+        ]
+      : []),
+    {
+      label: `$(link) URL USB: ${HOST_WS_URL}`,
+      description: `Web: ${DEV_WEB_URL} · Click para copiar URL`,
+      action: 'copyUrl'
+    },
+    {
+      label: auth?.token ? `$(key) Clave: ${auth.token}` : '$(key) Clave: sin generar aún',
+      description: auth?.hostId
+        ? `ID: ${auth.hostId} · Click para copiar clave`
+        : 'Enciende el servicio para generar la clave de 8 dígitos',
+      action: 'copyKey'
+    },
+    {
+      label: allowLan ? '$(globe) Modo Red local (LAN): ACTIVADO' : '$(lock) Modo Red local (LAN): DESACTIVADO',
+      description: 'Permite conectar por IP local sin cable USB ni ADB (ws:// sin cifrado TLS)',
+      action: 'toggleLan'
+    },
     {
       label: '$(play) Encender todo',
       description: 'Host AHP + Web App + Puente + Túneles ADB',
@@ -1042,8 +1131,8 @@ async function openControlMenu() {
       action: 'restart'
     },
     {
-      label: '$(key) Ver estado y copiar clave fija',
-      description: 'ID de equipo y clave persistente tipo AnyDesk',
+      label: '$(info) Ver estado, URL y clave',
+      description: 'Muestra la notificación con botones de copia',
       action: 'status'
     },
     {
@@ -1079,12 +1168,37 @@ async function openControlMenu() {
   ];
 
   const picked = await vscode.window.showQuickPick(items, {
-    title: `VSC Mobile v${EXT_VERSION} · Panel de control`,
-    placeHolder: `Puente: ${st.bridgeUp ? 'ON' : 'OFF'} · Host(8765): ${st.hostUp ? 'ON' : 'OFF'} · Web(5173): ${st.devUp ? 'ON' : 'OFF'} · ADB: ${st.adbUp ? 'ON' : 'OFF'}`
+    title: `VSC Mobile v${EXT_VERSION}${auth?.token ? ` · Clave: ${auth.token}` : ''} · ${allowLan && lanUrl ? lanUrl : HOST_WS_URL}`,
+    placeHolder: `Puente: ${st.bridgeUp ? 'ON' : 'OFF'} · Host(${HOST_PORT}): ${st.hostUp ? 'ON' : 'OFF'} · Web(${DEV_PORT}): ${st.devUp ? 'ON' : 'OFF'} · Red: ${allowLan ? 'ON' : 'OFF'}`
   });
   if (!picked) return;
 
   switch (picked.action) {
+    case 'copyLanUrl':
+      if (lanUrl) {
+        await vscode.env.clipboard.writeText(lanUrl);
+        vscode.window.showInformationMessage(`URL Red copiada: ${lanUrl}`);
+      }
+      break;
+    case 'toggleLan':
+      await cfg.update('allowLan', !allowLan, vscode.ConfigurationTarget.Global);
+      vscode.window.showInformationMessage(
+        `Modo Red local (LAN): ${!allowLan ? 'ACTIVADO' : 'DESACTIVADO'}. Reiniciando servicio...`
+      );
+      await restartAll();
+      break;
+    case 'copyUrl':
+      await vscode.env.clipboard.writeText(HOST_WS_URL);
+      vscode.window.showInformationMessage(`URL copiada: ${HOST_WS_URL}`);
+      break;
+    case 'copyKey':
+      if (auth?.token) {
+        await vscode.env.clipboard.writeText(auth.token);
+        vscode.window.showInformationMessage(`Clave copiada: ${auth.token}`);
+      } else {
+        vscode.window.showWarningMessage('Aún no hay clave generada. Usa "Encender todo" primero.');
+      }
+      break;
     case 'start':
       await startAll(false);
       break;

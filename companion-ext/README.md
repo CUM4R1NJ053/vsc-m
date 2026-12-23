@@ -12,7 +12,8 @@ Extensión local (`local.vsc-mobile-bridge` **`v0.3.1`**) que conecta **VS Code 
      - Host AHP (`host/server.mjs` en `127.0.0.1:8765`).
      - Interfaz web Vite (`127.0.0.1:5173`).
      - Servidor `adb` y túneles `adb reverse` (`5173` y `8765`, con reintentos USB).
-   - **URL, estado y clave fija (8 dígitos):** muestra en el panel, en el *tooltip* y en la notificación la URL (`ws://127.0.0.1:8765` / `http://127.0.0.1:5173`), el estado por servicio, el `ID de equipo` y la clave de 8 dígitos (`.vsc-bridge/host-auth.json`), con copia a 1 click y rotación.
+   - **URL, estado y clave fija (8 dígitos):** muestra la clave directamente en la barra inferior (`VSC Mobile: ON · Clave: <8 dígitos>`), en el título del panel, en el *tooltip* y en la notificación, junto con `URL USB` (`ws://127.0.0.1:8765`) y `URL Red (sin cable)` (`ws://<tu-ip-lan>:8765` cuando activas `allowLan`), con copia a 1 click y rotación.
+   - **Modo Red local (LAN, sin cable ni ADB):** toggle **`Modo Red local (LAN)`** (`vscMobileBridge.allowLan`, desactivado por defecto) que inicia `host/server.mjs` con `AHP_HOST_BIND=0.0.0.0`.
    - **Auto-inicio opcional:** configurable con `vscMobileBridge.autoStart` (activado por defecto).
 2. **Puente de chat y modelos con VS Code:**
    - Expone los modelos registrados en VS Code (`vscode.lm.selectChatModels()`) en `GET /models`.
@@ -44,7 +45,7 @@ Extensión local (`local.vsc-mobile-bridge` **`v0.3.1`**) que conecta **VS Code 
 .\scripts\pack-extension.ps1 -Install -Force
 ```
 
-Si prefieres generar el `.vsix` primero e instalarlo manualmente, el script imprime la ruta exacta creada en `%TEMP%\vsc-mobile-bridge-0.3.1.vsix`.
+Si prefieres generar el `.vsix` primero e instalarlo manualmente, el script imprime la ruta exacta creada en `%TEMP%\vsc-mobile-bridge-0.3.3.vsix` (lee la versión automáticamente desde `package.json`).
 
 Después de instalar, recarga VS Code una vez: **`Ctrl+Shift+P` → `Developer: Reload Window`**.
 
@@ -66,6 +67,7 @@ Además, el menú de la barra inferior incluye acciones para **Rotar clave fija*
 | Ajuste | Tipo | Por defecto | Descripción |
 | :--- | :--- | :--- | :--- |
 | `vscMobileBridge.autoStart` | `boolean` | `true` | Inicia automáticamente los servicios al abrir VS Code |
+| `vscMobileBridge.allowLan` | `boolean` | `false` | Permite conexiones directas por red local/Wi-Fi (`AHP_HOST_BIND=0.0.0.0:8765`) sin cable USB ni ADB (`ws://` sin cifrado TLS) |
 | `vscMobileBridge.projectPath` | `string` | `""` | Ruta local del repo `vsc-m` (se detecta al abrir la carpeta del proyecto) |
 
 ---
@@ -82,7 +84,7 @@ Además, el menú de la barra inferior incluye acciones para **Rotar clave fija*
 ## Archivos
 
 - `extension.js` — Lógica de la extensión, servidor loopback y gestión de procesos.
-- `package.json` — Manifiesto (`local.vsc-mobile-bridge` `0.3.1`), comandos y ajustes.
+- `package.json` — Manifiesto (`local.vsc-mobile-bridge` `0.3.3`), comandos y ajustes.
 - `README.md` — Este documento.
 
 Para la guía completa de la app móvil, conexión sin USB y arquitectura general, consulta el [README principal](../README.md).

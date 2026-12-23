@@ -1,13 +1,28 @@
-# Conexiones: USB, ADB por Wi-Fi y Tailscale
+# Conexiones: USB, Red local (LAN), ADB por Wi-Fi y Tailscale
 
-Por seguridad, el cliente móvil bloquea `ws://` sin cifrar fuera de `127.0.0.1` / `localhost`. Cualquier conexión remota fuera de `adb reverse` **exige `wss://` (TLS)**.
+Por seguridad, el cliente móvil bloquea `ws://` sin cifrar hacia hosts públicos en Internet (exige **`wss://`**). Solo permite `ws://` en loopback (`127.0.0.1` / `localhost`) y —en **builds debug**— en redes privadas RFC1918 (`10.x.x.x`, `172.16-31.x.x`, `192.168.x.x`, `*.local`).
 
 | Método | ¿Funciona fuera de casa / 4G? | Cifrado | Dificultad | Costo |
 | :--- | :---: | :---: | :---: | :---: |
 | **USB (`adb reverse`)** | No (cable) | Loopback USB | Muy fácil | `$0` |
+| **Red local / LAN (sin ADB)** | No (misma red / enrutada) | Ninguno (`ws://` LAN) | Muy fácil | `$0` |
 | **ADB por Wi-Fi** | No (mismo Wi-Fi / subred) | Loopback por ADB | Media | `$0` |
-| **Tailscale Personal** *(recomendado sin cable)* | Sí | WireGuard + HTTPS/`wss://` | Fácil | `$0` (uso personal) |
+| **Tailscale Personal** *(recomendado fuera de casa)* | Sí | WireGuard + HTTPS/`wss://` | Fácil | `$0` (uso personal) |
 | **Dev Tunnels / Cloudflare Tunnel** | Sí | HTTPS/`wss://` | Media | `$0` con límites |
+
+---
+
+## 1b. Red local / LAN directa (sin cable USB ni ADB) — probado en vivo
+
+Ideal para pruebas rápidas con el **APK debug** cuando el teléfono alcanza la IP de tu PC por Wi-Fi o router local (sin usar cable ni `adb`).
+
+1. En VS Code (`local.vsc-mobile-bridge >= 0.3.3`), abre **`VSC Mobile`** en la barra inferior y activa **`Modo Red local (LAN)`** (`vscMobileBridge.allowLan: true`).
+   - *(O por CLI: `AHP_HOST_BIND=0.0.0.0 npm run host`.)*
+2. Si Windows Firewall pregunta, permite tráfico privado para **`node.exe`**.
+3. Copia la **`URL Red (sin cable)`** (ej. `ws://192.168.0.15:8765` o `ws://172.16.125.139:8765`) y la **clave de 8 dígitos** desde la barra inferior / menú de la extensión.
+4. En el APK **`VSC Mobile`**, pega esa URL y la clave, marca *Recordar este dispositivo* y pulsa **Conectar**.
+
+> **Advertencia de seguridad:** en LAN, `ws://` envía la clave de 8 dígitos y los mensajes **sin cifrado TLS**. Úsalo únicamente en redes de confianza; en redes compartidas o fuera de casa desactiva **`Modo Red local (LAN)`** y usa **Tailscale (`wss://`)**. Los builds *release* no permiten tráfico `ws://` en claro.
 
 ---
 
@@ -84,4 +99,4 @@ Opción recomendada para usar VSC Mobile lejos del escritorio sin abrir puertos 
 - **Microsoft Dev Tunnels (BYO):** gratuito hasta **`5 GB/mes`** por usuario; al alcanzar el límite devuelve `HTTP 429`. No existe `code agent host` en VS Code `< 1.129`.
 - **Cloudflare Tunnel (`cloudflared`):** el modo *quick tunnel* genera una URL `wss://` temporal (cambia al reiniciar). Útil para pruebas rápidas.
 
-> **Advertencia sobre `Origin`:** `host/server.mjs` solo permite por defecto orígenes loopback (`localhost`, `127.0.0.1`, `https://localhost`, `capacitor://localhost`). Al conectar una web app desde otro dominio (como `*.ts.net`), es posible que debas pasar los orígenes permitidos al host (`options.origins`) o usar la app instalada con Capacitor. *(La configuración por variable de entorno de orígenes aún no está implementada en `host/server.mjs`.)*
+> **Orígenes permitidos (`Origin`):** `host/server.mjs` incluye orígenes loopback (`localhost`, `127.0.0.1`, `https://localhost`, `capacitor://localhost`) y acepta orígenes extra separados por comas mediante la variable de entorno **`AHP_ALLOWED_ORIGINS`** (por ejemplo para abrir la web app desde un dominio `*.ts.net`).

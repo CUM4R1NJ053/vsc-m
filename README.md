@@ -54,8 +54,9 @@ Consulta el checklist completo de recursos visuales en [docs/assets/README.md](d
 | :--- | :---: | :--- |
 | **Chat sincronizado en el mismo hilo de VS Code** | **Listo** | Reutiliza el chat abierto, muestra etiquetas `En ambos · VS Code` / `Desde VS Code (PC)` / `Solo móvil` |
 | **Selector de modelo sincronizado (PC ↔ móvil)** | **Listo** | Lista los modelos registrados en VS Code (`vscode.lm`) y actualiza el desplegable en vivo |
-| **Clave fija de 8 dígitos tipo AnyDesk** | **Listo** | Guardada en `.vsc-bridge/host-auth.json` (rotación con `--rotate-key`); `AHP_HOST_TOKEN` admite claves más largas |
-| **Control a 1 click en VS Code (`companion-ext`)** | **Listo** | Barra inferior `ON / PARCIAL / OFF` para encender, apagar, reiniciar, copiar clave y reaplicar `adb reverse` |
+| **Clave fija de 8 dígitos tipo AnyDesk** | **Listo** | Guardada en `.vsc-bridge/host-auth.json` (rotación con `--rotate-key`), visible en la barra inferior de VS Code; `AHP_HOST_TOKEN` admite claves más largas |
+| **Control a 1 click en VS Code (`companion-ext`)** | **Listo** | Barra inferior `ON / PARCIAL / OFF · Clave: <8 dígitos>` con URL USB, URL Red (LAN), toggle `allowLan`, reiniciar y reaplicar `adb reverse` |
+| **Conexión por red local (LAN / Wi-Fi sin cable ni ADB)** | **Listo (opt-in, beta temprana)** | Activado desde `Modo Red local (LAN)` (`AHP_HOST_BIND=0.0.0.0:8765`); funciona en APK debug (`ws://` privado RFC1918). Probado en vivo |
 | **Terminal integrada enlazada (PC ↔ móvil)** | **Listo** | Nativo con `shellIntegration` (VS Code `>= 1.93`) o respaldo `Start-Transcript` en Windows LTSB sin ConPTY |
 | **Terminal local independiente (PowerShell / shell)** | **Listo** | Canal AHP `ahp-terminal:` con carpeta del proyecto, ruta en vivo (`cwd`), `Ctrl+C`, `Limpiar` e historial rápido |
 | **Explorador de archivos de solo lectura** | **Listo** | Vista previa hasta `64 KB`; bloquea `.env`, `*.jks`, `*.keystore`, `*.pem`, `*.p12`, `*.pfx` e `id_rsa*` |
@@ -74,7 +75,7 @@ Consulta el checklist completo de recursos visuales en [docs/assets/README.md](d
 
 | Entorno | Versiones | Cómo funciona |
 | :--- | :--- | :--- |
-| **VS Code (clásico / LTSB)** | `1.90` – `1.128.x` (probado en `1.108.2`) | Host Node 22 (`host/server.mjs`) + extensión `companion-ext/` (`v0.3.1`) |
+| **VS Code (clásico / LTSB)** | `1.90` – `1.128.x` (probado en `1.108.2`) | Host Node 22 (`host/server.mjs`) + extensión `companion-ext/` (`v0.3.3`) |
 | **VS Code (moderno)** | `1.129+` (con `code agent host`) | Protocolo estándar `@microsoft/agent-host-protocol@1.1.0` |
 | **Android** | **Android 10 a 16+** (`minSdkVersion=29`, `targetSdkVersion=36`) | Capacitor `8.7.1`, WebView Chromium `77+` (`es2020`, `chrome77`) |
 | **PC Host** | Windows 10/11 (probado en Win 10 LTSB `14393`), Linux, macOS | Node.js `>= 22.12.0` + Git |
@@ -88,7 +89,7 @@ Para evitar confusiones entre componentes, estas son las versiones reales declar
 | **Paquete raíz / cliente web** | [`package.json`](package.json) | `0.1.0` (`vsc-mobile-ahp`) |
 | **App Android (Gradle)** | [`android/app/build.gradle`](android/app/build.gradle) | `versionName "1.0"` (`versionCode 1`) |
 | **Etiqueta visible en la UI** | [`src/client.ts`](src/client.ts) / [`index.html`](index.html) | `VSC-V1.0.0 (<versión de VS Code>)` |
-| **Extensión de VS Code** | [`companion-ext/package.json`](companion-ext/package.json) | `0.3.1` (`local.vsc-mobile-bridge`) |
+| **Extensión de VS Code** | [`companion-ext/package.json`](companion-ext/package.json) | `0.3.3` (`local.vsc-mobile-bridge`) |
 
 ---
 

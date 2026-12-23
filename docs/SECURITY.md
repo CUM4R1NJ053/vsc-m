@@ -9,6 +9,7 @@ Este documento describe con honestidad qué controles existen **hoy** y qué rie
 | Entorno | Nivel actual | Qué protege hoy | Qué falta |
 | :--- | :---: | :--- | :--- |
 | **USB local (`adb reverse` / `127.0.0.1`)** | **Recomendado** | Loopback estricto, clave fija de `8 dígitos` (`10⁸`), validación de `Origin`, bloqueo de archivos sensibles | Almacenamiento protegido por hardware (`AndroidKeyStore`) |
+| **Red local / LAN (opt-in `allowLan`, APK debug)** | **Solo redes de confianza** | `AHP_HOST_BIND` default `127.0.0.1`, clave de 8 dígitos, `ws://` restringido a RFC1918/loopback en `src/client.ts` | Cifrado TLS (`wss://`) — usa Tailscale en redes compartidas |
 | **Red privada (`Tailscale serve` + `wss://`)** | **Aceptable uso personal** | Cifrado WireGuard + TLS + clave fija | Biometría, expiración/revocación por dispositivo y gestión de `origins` |
 | **Internet público / multi-usuario** | **No recomendado aún** | El cliente bloquea `ws://` remoto | Relay ciego, proxy endurecido, Keystore, auditoría completa |
 
@@ -16,13 +17,13 @@ Este documento describe con honestidad qué controles existen **hoy** y qué rie
 
 ## Controles implementados hoy
 
-1. **Loopback estricto (`127.0.0.1`):**
-   - `host/server.mjs` solo escucha en `127.0.0.1:8765` (nunca `0.0.0.0`).
+1. **Loopback estricto por defecto (`127.0.0.1`) y LAN opt-in:**
+   - `host/server.mjs` solo escucha en `127.0.0.1:8765` por defecto. Solo se abre en `0.0.0.0` cuando activas explícitamente `AHP_HOST_BIND=0.0.0.0` o `vscMobileBridge.allowLan: true`.
    - `companion-ext/extension.js` solo escucha en `127.0.0.1` con puerto dinámico y Bearer token aleatorio por sesión (comparado con `crypto.timingSafeEqual`).
 2. **Validación de transporte y origen:**
-   - `src/client.ts` rechaza `ws://` hacia cualquier host que no sea `127.0.0.1`, `localhost` o `::1` (exige `wss://` en remoto).
-   - `host/server.mjs` valida el header `Origin` (`403` si no está permitido) y el token (`401` si falta o no coincide).
-   - En Android, `cleartextTrafficPermitted="true"` existe **únicamente** en `android/app/src/debug/res/xml/network_security_config.xml` para `127.0.0.1` y `localhost`.
+   - `src/client.ts` rechaza `ws://` hacia cualquier host público (solo permite `ws://` en loopback o LAN privada RFC1918 / `*.local`; exige `wss://` en hosts públicos).
+   - `host/server.mjs` valida el header `Origin` (`403` si no está permitido; ampliable con `AHP_ALLOWED_ORIGINS`) y el token (`401` si falta o no coincide).
+   - En Android, `cleartextTrafficPermitted="true"` existe **únicamente** en `android/app/src/debug/res/xml/network_security_config.xml` (para loopback USB y LAN privada en debug). Los builds **release** exigen TLS/`wss://`.
 3. **Clave fija persistente y rotación:**
    - Generada por defecto con `crypto.randomInt(0, 100_000_000)` (`8 dígitos`, formato `^\d{8}$`) y guardada en `.vsc-bridge/host-auth.json` (excluido por `.gitignore`).
    - Las claves de 8 dígitos (`10⁸` combinaciones) están pensadas para uso local (`127.0.0.1` + USB `adb reverse` o malla privada Tailscale). Si expones el host fuera de loopback o a redes no confiables, define un `AHP_HOST_TOKEN` largo por variable de entorno.

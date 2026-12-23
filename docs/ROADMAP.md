@@ -9,15 +9,15 @@ Hoja de ruta consolidada con [`docs/reports/PLAN_MAESTRO.md`](reports/PLAN_MAEST
 ### Fase 1 — Núcleo local `$0` y sincronización en VS Code *(Completada en su base; pulido en curso)*
 - **Listo:**
   - Cliente Preact + Vite + TypeScript + Capacitor `8.7.1` (`minSdkVersion=29`, `targetSdkVersion=36`).
-  - Host AHP Node 22 (`host/server.mjs`) en `127.0.0.1:8765` con clave fija tipo AnyDesk (`.vsc-bridge/host-auth.json`, `--rotate-key`).
-  - Extensión puente `companion-ext/` `v0.3.1` con control a 1 click (`ON / PARCIAL / OFF`), auto-inicio y espejo de terminal (`shellIntegration` + `Start-Transcript`).
-  - Sincronización 2 vías de chat y modelo en VS Code `1.108.2` (sin actualizar).
-  - Explorador de archivos de solo lectura con bloqueo de secretos y cola offline sin auto-envío.
-  - CI principal `.github/workflows/ci.yml` + 12 pruebas unitarias + suite E2E WebSocket.
+  - Host AHP Node 22 (`host/server.mjs`) con clave fija de **8 dígitos** (`.vsc-bridge/host-auth.json`, `--rotate-key`), `AHP_HOST_BIND` opt-in para LAN y `AHP_ALLOWED_ORIGINS`.
+  - Extensión puente `companion-ext/` `v0.3.3` con control a 1 click (`ON / PARCIAL / OFF · Clave: <8 dígitos>`), URL USB/LAN visibles, toggle `allowLan`, auto-inicio y espejo de terminal (`shellIntegration` + `Start-Transcript`).
+  - Conexión inalámbrica directa por **red local / LAN** sin cable USB ni ADB (probada en vivo en Infinix X6525 Android 13, envío de mensajes funcional).
+  - CI principal `.github/workflows/ci.yml` en verde generando `app-debug.apk` y `app-release-unsigned.apk` (eliminados duplicados rotos `Build_apk.yml` y `android.yml`) + 12 pruebas unitarias + suite E2E WebSocket multiplataforma (Linux + Windows).
+  - `scripts/pack-extension.ps1` compatible con PowerShell 5.1 y lectura dinámica de versión desde `package.json`.
 - **Por cerrar:**
   - Corregir `scripts/package-vsix.mjs` para que funcione en Windows, Linux y macOS sin dependencias extra.
   - Finalizar o revertir el prototipo experimental de aprobar/rechazar ediciones en `src/app.tsx` (`typecheck` en verde).
-  - Limpiar workflows duplicados (`android.yml`, `build-apk.yml`, `Build_apk.yml`) y unificar `ci.yml`.
+  - Limpiar el duplicado local sin seguimiento `.github/workflows/build-apk.yml`.
   - Unificar numeración de versiones entre `package.json`, `android/app/build.gradle`, `companion-ext/package.json` y la etiqueta visual.
 
 ### Fase 2 — Experiencia móvil completa y primer APK firmado (`v0.1.0`) *(Pendiente)*
