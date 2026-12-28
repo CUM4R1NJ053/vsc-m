@@ -7,7 +7,7 @@
 
 Conecta tu móvil (**Android 10 o superior**) al chat de agentes, los modelos, los archivos y la terminal de **Visual Studio Code** con **costo de infraestructura \$0** y **sin obligarte a actualizar VS Code** (compatible tanto con versiones clásicas como `1.108.2` mediante extensión puente local, como con `1.129+` a nivel de protocolo AHP).
 
-> **Estado del proyecto:** Beta temprana / desarrollo activo (`v0.1.0` en `package.json`, `v0.3.1` en la extensión de VS Code, etiqueta visual `VSC-V1.0.0` en la interfaz). Funciona en local por USB (`adb reverse`) y documenta opciones remotas gratuitas con `wss://`. **Todavía no hay GitHub Releases ni APKs firmados publicados.**
+> **Estado del proyecto:** Beta temprana / desarrollo activo (`v0.1.0` en `package.json`, extensión de VS Code `v0.3.3`, etiqueta visual `VSC-V1.0.0` en la interfaz). Funciona en local por USB (`adb reverse`) y documenta opciones remotas gratuitas con `wss://`. **Todavía no hay GitHub Releases ni APKs firmados publicados.**
 
 ---
 
@@ -31,15 +31,19 @@ Consulta el checklist completo de recursos visuales en [docs/assets/README.md](d
 
 1. **Instala los requisitos en tu PC:** **Node.js `>= 22.12.0`**, **Git**, **VS Code `>= 1.90.0`** y **ADB (`platform-tools`)**.
 2. **Clona e instala el proyecto:**
+
    ```bash
    git clone https://github.com/CUM4R1NJ053/vsc-m.git
    cd vsc-m
    npm install
    ```
+
 3. **Instala la extensión de control en VS Code (Windows PowerShell):**
+
    ```powershell
    .\scripts\pack-extension.ps1 -Install -Force
    ```
+
    Recarga VS Code con **`Ctrl+Shift+P` → `Developer: Reload Window`**. La extensión levantará automáticamente el puente local, el host AHP (`8765`), la web app (`5173`) y los túneles USB (`adb reverse`).
 4. **Copia tu URL y clave de 8 dígitos:** haz click en **`VSC Mobile: ON`** en la barra inferior de VS Code; verás arriba la URL (`ws://127.0.0.1:8765`) y la clave fija de 8 dígitos (click en cualquiera para copiarla).
 5. **Conecta tu teléfono:** activa *Depuración por USB*, abre **`http://127.0.0.1:5173/`** en Chrome (o el APK debug de CI), pega tu clave fija con **`Recordar este dispositivo`** marcado y toca **Conectar**. La barra superior mostrará **`VSC-V1.0.0 (<versión de tu VS Code>)`**.
@@ -99,6 +103,7 @@ Para evitar confusiones entre componentes, estas son las versiones reales declar
 - **Instalación avanzada (PC + móvil):** sigue [docs/INSTALLATION.md](docs/INSTALLATION.md).
 - **Conexiones (USB, ADB por Wi-Fi y Tailscale Personal):** sigue [docs/CONNECTIONS.md](docs/CONNECTIONS.md).
 - **Desarrollo y comandos:**
+
   ```bash
   npm run typecheck      # Verificación TypeScript (ver nota en TROUBLESHOOTING.md)
   npm test               # Pruebas unitarias (Vitest)

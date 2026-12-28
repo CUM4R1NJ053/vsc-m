@@ -14,11 +14,14 @@
     "test:e2e": "node host/e2e-smoke.mjs",
     "host": "node host/server.mjs",
     "cap:sync": "cap sync android",
-    "check:android": "node scripts/check-android-sdk.mjs"
+    "check:android": "node scripts/check-android-sdk.mjs",
+    "package:vsix": "node scripts/package-vsix.mjs"
   },
+  "license": "MIT",
   "dependencies": {
     "@capacitor/android": "8.7.1",
     "@capacitor/core": "8.7.1",
+    "@capacitor/push-notifications": "^8.0.0",
     "@microsoft/agent-host-protocol": "1.1.0",
     "jsqr": "^1.4.0",
     "preact": "10.29.8"

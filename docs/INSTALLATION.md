@@ -7,6 +7,7 @@ Esta guía separa tres caminos claros: **descarga rápida**, **instalación avan
 ## Requisitos previos (en lenguaje sencillo)
 
 ### En tu PC (Windows, Linux o macOS)
+
 - **Visual Studio Code `>= 1.90.0`:** el programa donde abres tus proyectos. **No necesitas actualizarlo** si tu equipo usa una versión clásica (por ejemplo `1.108.2`).
 - **Node.js `>= 22.12.0` (LTS):** el motor que ejecuta el servidor local y la compilación de la app.
 - **Git:** para descargar el código del repositorio.
@@ -15,6 +16,7 @@ Esta guía separa tres caminos claros: **descarga rápida**, **instalación avan
 - *(Opcional)* **JDK 21 + Android SDK 36:** únicamente si quieres compilar el APK en tu propio PC (normalmente conviene hacerlo gratis en GitHub Actions).
 
 ### En tu teléfono
+
 - **Android 10 o superior** (`API 29` – `API 36`).
 - **Android System WebView / Chrome actualizado** (compatible con Chromium `77+`).
 - Para conectar por USB: activa *Ajustes → Información del teléfono → toca 7 veces Número de compilación* y luego *Opciones de desarrollador → Depuración por USB*.
@@ -26,7 +28,8 @@ Esta guía separa tres caminos claros: **descarga rápida**, **instalación avan
 > **Estado actual:** **todavía no hay GitHub Releases ni APK firmados publicados.**
 
 Mientras se publica el primer release firmado, puedes obtener un **APK de pruebas (debug)** gratis desde GitHub Actions:
-1. Haz fork o abre el repositorio en GitHub: https://github.com/CUM4R1NJ053/vsc-m
+
+1. Haz fork o abre el repositorio en GitHub: <https://github.com/CUM4R1NJ053/vsc-m>
 2. Ve a la pestaña **Actions** → workflow **`CI`** (`.github/workflows/ci.yml`).
 3. Ejecuta **`Run workflow`** (o abre la última ejecución exitosa en `main`).
 4. Descarga el artefacto **`vsc-mobile-ahp-debug`** (`app-debug.apk`, retención de 7 días).
@@ -39,25 +42,31 @@ Mientras se publica el primer release firmado, puedes obtener un **APK de prueba
 ## 2. Instalación avanzada (PC + extensión + teléfono)
 
 ### Paso 1: Descargar e instalar dependencias
+
 ```bash
 git clone https://github.com/CUM4R1NJ053/vsc-m.git
 cd vsc-m
 npm install
 ```
 
-### Paso 2: Instalar la extensión de VS Code (`v0.3.1`)
+### Paso 2: Instalar la extensión de VS Code (`v0.3.3`)
+
 En **Windows (PowerShell)**, desde la raíz del proyecto:
+
 ```powershell
 .\scripts\pack-extension.ps1 -Install -Force
 ```
+
 > **Nota:** no uses `npm run package:vsix` por ahora; `scripts/package-vsix.mjs` falla en modo ESM (`require is not defined`) y depende de `zip-a`, que no está en `package.json`.
 
 Luego recarga VS Code una sola vez:
+
 - Pulsa **`Ctrl+Shift+P`** → **`Developer: Reload Window`**.
 
 La extensión se auto-inicia con VS Code (`vscMobileBridge.autoStart: true`) y muestra **`VSC Mobile: ON`** (o `PARCIAL` / `OFF`) en la barra inferior.
 
 ### Paso 3: Conectar por primera vez
+
 1. Conecta tu teléfono Android por cable USB (acepta el aviso de depuración RSA en pantalla si aparece).
 2. En VS Code, haz click en **`VSC Mobile: ON`** en la barra inferior:
    - Si algún servicio está en `OFF`, pulsa **`Encender todo`**.
@@ -68,6 +77,7 @@ La extensión se auto-inicia con VS Code (`vscMobileBridge.autoStart: true`) y m
 5. La barra superior del teléfono mostrará **`VSC-V1.0.0 (<tu versión de VS Code>)`**.
 
 ### Paso 4: Uso inicial de las 4 pestañas
+
 - **Chat:** selecciona un modo/modelo tocando el chip inferior.
   - **`VS Code (sincronizado)`** reutiliza el mismo chat abierto en VS Code y refleja mensajes en ambos lados (`En ambos · VS Code` / `Desde VS Code (PC)`).
   - **`FreeLLMAPI (directo)`** responde solo en el móvil (`Solo móvil`) e incluye el botón **`Enviar a VS Code`**.
@@ -78,13 +88,17 @@ La extensión se auto-inicia con VS Code (`vscMobileBridge.autoStart: true`) y m
 - **Actividad:** muestra el estado del PC (carpeta activa, puente VS Code en vivo, modelo sincronizado), los modos disponibles y la **Cola sin conexión**.
 
 ### Modo manual (sin auto-inicio de la extensión)
+
 Si prefieres arrancar cada servicio desde terminal:
+
 ```bash
 npm run host          # Host AHP en ws://127.0.0.1:8765 (genera o lee .vsc-bridge/host-auth.json)
 npm run host -- --rotate-key   # Invalida la clave anterior y genera una nueva
 npm run dev           # Interfaz Vite en http://127.0.0.1:5173
 ```
+
 Y aplica los túneles USB:
+
 ```bash
 adb reverse tcp:5173 tcp:5173
 adb reverse tcp:8765 tcp:8765
@@ -95,6 +109,7 @@ adb reverse tcp:8765 tcp:8765
 ## 3. Desarrollo
 
 ### Comandos reales del `package.json`
+
 | Comando | Qué hace |
 | :--- | :--- |
 | `npm run dev` | Levanta el servidor Vite (`127.0.0.1:5173`) |
@@ -107,13 +122,16 @@ adb reverse tcp:8765 tcp:8765
 | `npm run cap:sync` | Ejecuta `cap sync android` (usar `CAP_ENV=dev` para dev loopback) |
 
 ### Compilar APK en local (opcional)
+
 Requiere **JDK 21** y **Android SDK 36** (`platforms;android-36`, `build-tools;36.0.0`):
+
 ```bash
 npm run build
 CAP_ENV=dev npx cap sync android
 cd android
 bash ./gradlew assembleDebug --no-daemon
 ```
+
 El APK queda en `android/app/build/outputs/apk/debug/app-debug.apk`.
 En Windows es recomendable usar el workflow [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) en Linux para evitar instalar Android Studio o sufrir bloqueos `EPERM`.
 
