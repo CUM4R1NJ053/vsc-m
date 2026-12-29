@@ -12,11 +12,11 @@ Lleva el poder de VS Code a tu teléfono Android. Este proyecto permite conectar
 
 Olvídate de las apps que solo simulan un editor. Esto se conecta **realmente** a tu VS Code de escritorio:
 
-*   **IA Sincronizada**: Chatea con Copilot o tus modelos locales desde el teléfono. Si cambias de modelo en el PC, se cambia en el móvil.
-*   **Terminal Real**: Ejecuta `npm install`, corre tus tests o cualquier comando de consola directamente desde el teléfono.
-*   **Seguridad Primero**: Conexión protegida por clave de 8 dígitos (estilo AnyDesk) y baneo automático si alguien intenta adivinar tu clave.
-*   **Cero Cables**: Funciona por USB (adb), por Wi-Fi local o incluso desde la calle usando Microsoft Dev Tunnels.
-*   **Explorador Ligero**: Revisa tus archivos rápido (lectura de hasta 64KB por archivo) con bloqueo automático de archivos sensibles como `.env`.
+* **IA Sincronizada**: Chatea con Copilot o tus modelos locales desde el teléfono. Si cambias de modelo en el PC, se cambia en el móvil.
+* **Terminal Real**: Ejecuta `npm install`, corre tus tests o cualquier comando de consola directamente desde el teléfono.
+* **Seguridad Primero**: Conexión protegida por clave de 8 dígitos (estilo AnyDesk) y baneo automático si alguien intenta adivinar tu clave.
+* **Cero Cables**: Funciona por USB (adb), por Wi-Fi local o incluso desde la calle usando Microsoft Dev Tunnels.
+* **Explorador Ligero**: Revisa tus archivos rápido (lectura de hasta 64KB por archivo) con bloqueo automático de archivos sensibles como `.env`.
 
 ---
 
@@ -25,6 +25,7 @@ Olvídate de las apps que solo simulan un editor. Esto se conecta **realmente** 
 Necesitas tener **Node.js 22+**, **Git**, **VS Code** y **ADB** instalados en tu PC.
 
 1. **Clona el repositorio:**
+
    ```bash
    git clone https://github.com/CUM4R1NJ053/vsc-m.git
    cd vsc-m
@@ -33,16 +34,18 @@ Necesitas tener **Node.js 22+**, **Git**, **VS Code** y **ADB** instalados en tu
 
 2. **Instala la extensión en tu VS Code:**
    Abre una terminal PowerShell dentro de la carpeta del proyecto y corre:
+
    ```powershell
    .\scripts\pack-extension.ps1 -Install -Force
    ```
+
    *(Luego recarga VS Code con `Developer: Reload Window`)*.
 
 3. **Conecta tu teléfono:**
-   *   Conecta el cable USB y activa la "Depuración USB".
-   *   Abre `http://127.0.0.1:5173/` en Chrome de tu teléfono.
-   *   Copia la clave de 8 dígitos que aparece en la barra inferior de VS Code.
-   *   Toca **Conectar** y listo.
+   * Conecta el cable USB y activa la "Depuración USB".
+   * Abre `http://127.0.0.1:5173/` en Chrome de tu teléfono.
+   * Copia la clave de 8 dígitos que aparece en la barra inferior de VS Code.
+   * Toca **Conectar** y listo.
 
 ---
 
@@ -50,9 +53,9 @@ Necesitas tener **Node.js 22+**, **Git**, **VS Code** y **ADB** instalados en tu
 
 Este es un proyecto personal en constante mejora. Aquí el resumen real de lo que hay:
 
-*   ✅ **Listo y funcionando**: Chat sincronizado, Terminal, Cambio de Modelos, Conexión USB/LAN, Seguridad Anti-Fuerza Bruta.
-*   🟡 **En desarrollo**: Notificaciones push, seguridad biométrica (huella), empaquetado `.vsix` desde Node.
-*   🔴 **Por hacer**: Publicación oficial en tiendas, modo offline total.
+* ✅ **Listo y funcionando**: Chat sincronizado, Terminal, Cambio de Modelos, Conexión USB/LAN, Seguridad Anti-Fuerza Bruta.
+* 🟡 **En desarrollo**: Notificaciones push, seguridad biométrica (huella), empaquetado `.vsix` desde Node.
+* 🔴 **Por hacer**: Publicación oficial en tiendas, modo offline total.
 
 ---
 
@@ -66,11 +69,9 @@ Este es un proyecto personal en constante mejora. Aquí el resumen real de lo qu
 
 ---
 
-## ✨ El porqué de este proyecto (Nota Personal)
+## ✨ Nota del creador
 
-Llevaba tiempo con la idea de poder manejar mis proyectos de VS Code desde el móvil, algo ligero pero real. Cuando Google lanzó la app de **Antigravity**, me encantó el concepto, pero me llevé la decepción de que no era compatible con mi teléfono.
-
-En lugar de quedarme con las ganas, usé esa frustración como motor. Analicé cómo funcionaba su lógica, conecté los puntos con lo que ya venía pensando y decidí construir mi propia alternativa. **VSC Mobile** es el resultado de querer llevar esa misma libertad a cualquier dispositivo Android, sin dejar a nadie fuera.
+Este proyecto nació por pura necesidad. Quería usar VS Code desde el teléfono de forma fluida, y cuando salió **Antigravity** de Google me di cuenta de que no era compatible con mi móvil. En lugar de esperar, decidí tomar esa idea, ver cómo estaba hecha y armar mi propia versión que funcionara en cualquier Android. Es una alternativa hecha por y para desarrolladores que buscan esa misma libertad.
 
 ---
 
