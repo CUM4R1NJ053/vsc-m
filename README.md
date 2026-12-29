@@ -66,6 +66,14 @@ Este es un proyecto personal en constante mejora. Aquí el resumen real de lo qu
 
 ---
 
-## 📄 Licencia
+## ✨ El porqué de este proyecto (Nota Personal)
+
+Llevaba tiempo con la idea de poder manejar mis proyectos de VS Code desde el móvil, algo ligero pero real. Cuando Google lanzó la app de **Antigravity**, me encantó el concepto, pero me llevé la decepción de que no era compatible con mi teléfono.
+
+En lugar de quedarme con las ganas, usé esa frustración como motor. Analicé cómo funcionaba su lógica, conecté los puntos con lo que ya venía pensando y decidí construir mi propia alternativa. **VSC Mobile** es el resultado de querer llevar esa misma libertad a cualquier dispositivo Android, sin dejar a nadie fuera.
+
+---
+
+## �📄 Licencia
 
 MIT - Úsalo, mejóralo o compártelo.
