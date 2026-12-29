@@ -6,6 +6,16 @@
   "engines": {
     "node": ">=22.12.0"
   },
+  "keywords": [
+    "vscode-extension",
+    "capacitor",
+    "android",
+    "remote-access",
+    "websocket",
+    "tunneling",
+    "dev-tunnels",
+    "security"
+  ],
   "scripts": {
     "dev": "vite",
     "build": "vite build",

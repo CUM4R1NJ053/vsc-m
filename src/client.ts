@@ -1,5 +1,3 @@
-import { AhpClient, type Subscription } from '@microsoft/agent-host-protocol/client';
-import { WebSocketTransport } from '@microsoft/agent-host-protocol/ws';
 import {
   chatReducer,
   sessionReducer,
@@ -18,6 +16,8 @@ import {
   type TerminalState,
   type URI
 } from '@microsoft/agent-host-protocol';
+import { AhpClient, type Subscription } from '@microsoft/agent-host-protocol/client';
+import { WebSocketTransport } from '@microsoft/agent-host-protocol/ws';
 
 export interface HostModelOption {
   id: string;
@@ -68,7 +68,10 @@ const MAX_TERMINAL_CHARS = 60_000;
 const ANSI_ESCAPE_RE = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g;
 
 export function splitWsUrlToken(rawUrl: string): { baseUrl: string; extractedToken: string } {
-  const trimmed = rawUrl.trim();
+  let trimmed = rawUrl.trim().replace(/\/+$/, '');
+  if (trimmed.startsWith('https://')) trimmed = 'wss://' + trimmed.slice(8);
+  if (trimmed.startsWith('http://')) trimmed = 'ws://' + trimmed.slice(7);
+
   const parsed = new URL(trimmed);
   if (parsed.protocol !== 'ws:' && parsed.protocol !== 'wss:') {
     throw new Error('La URL debe empezar con ws:// o wss://.');

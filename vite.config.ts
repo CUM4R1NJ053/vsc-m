@@ -1,5 +1,5 @@
-import { defineConfig } from 'vite';
 import preact from '@preact/preset-vite';
+import { defineConfig } from 'vite';
 
 export default defineConfig({
   plugins: [preact()],
@@ -10,7 +10,7 @@ export default defineConfig({
     emptyOutDir: true
   },
   server: {
-    host: '127.0.0.1',
+    host: true, // Escucha en 0.0.0.0 (todas las interfaces de red) para LAN
     port: 5173
   }
 });

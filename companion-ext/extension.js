@@ -1530,6 +1530,49 @@ async function telegramChat() {
   vscode.window.showInformationMessage('💬 Mensaje enviado al chat');
 }
 
+async function setupDevTunnel() {
+  const wsDir = resolveProjectDir();
+  if (!wsDir) return;
+
+  // 1. Verificar si devtunnel está instalado
+  const isInstalled = await checkCommand('devtunnel');
+  if (!isInstalled) {
+    const res = await vscode.window.showErrorMessage(
+      'Microsoft Dev Tunnel CLI no está instalado. Es necesario para la conexión remota.',
+      'Ver instrucciones',
+      'Descargar (GitHub)'
+    );
+    if (res === 'Ver instrucciones') {
+      vscode.env.openExternal(vscode.Uri.parse('https://aka.ms/devtunnels/docs'));
+    } else if (res === 'Descargar (GitHub)') {
+      vscode.env.openExternal(vscode.Uri.parse('https://github.com/microsoft/dev-tunnels/releases'));
+    }
+    return;
+  }
+
+  // 2. Ejecutar login si es necesario (vía terminal integrada para que el usuario pueda interactuar)
+  const tunnelTerm = vscode.window.createTerminal('VSC Mobile Tunnel');
+  tunnelTerm.show();
+  tunnelTerm.sendText('devtunnel user login');
+
+  const setup = await vscode.window.showInformationMessage(
+    'Inicia sesión en la terminal y haz clic aquí para crear el túnel.',
+    'Crear Túnel'
+  );
+  if (setup !== 'Crear Túnel') return;
+
+  tunnelTerm.sendText(`devtunnel host -p ${HOST_PORT} --allow-anonymous`);
+  vscode.window.showInformationMessage('Túnel iniciado. Busca la URL "https://..." en la terminal y cámbiala a "wss://" en tu móvil.');
+}
+
+async function checkCommand(cmd) {
+  return new Promise((resolve) => {
+    const where = process.platform === 'win32' ? 'where' : 'which';
+    const cp = spawn(where, [cmd]);
+    cp.on('close', (code) => resolve(code === 0));
+  });
+}
+
 async function rotateFixedKey() {
   const projectDir = resolveProjectDir();
   if (!projectDir) {
@@ -1584,12 +1627,12 @@ async function openControlMenu() {
   const items = [
     ...(allowLan && lanUrl
       ? [
-          {
-            label: `$(radio-tower) URL Red (sin cable): ${lanUrl}`,
-            description: 'Click para copiar · Conecta directo por Wi-Fi/red sin ADB',
-            action: 'copyLanUrl'
-          }
-        ]
+        {
+          label: `$(radio-tower) URL Red (sin cable): ${lanUrl}`,
+          description: 'Click para copiar · Conecta directo por Wi-Fi/red sin ADB',
+          action: 'copyLanUrl'
+        }
+      ]
       : []),
     {
       label: `$(link) URL USB: ${HOST_WS_URL}`,
@@ -1607,6 +1650,11 @@ async function openControlMenu() {
       label: allowLan ? '$(globe) Modo Red local (LAN): ACTIVADO' : '$(lock) Modo Red local (LAN): DESACTIVADO',
       description: 'Permite conectar por IP local sin cable USB ni ADB (ws:// sin cifrado TLS)',
       action: 'toggleLan'
+    },
+    {
+      label: '$(link-external) Remoto: Microsoft Dev Tunnel',
+      description: 'Crea un túnel seguro wss:// para conectar por internet sin cable ni IP local',
+      action: 'devTunnel'
     },
     {
       label: '$(play) Encender todo',
@@ -1679,6 +1727,9 @@ async function openControlMenu() {
         `Modo Red local (LAN): ${!allowLan ? 'ACTIVADO' : 'DESACTIVADO'}. Reiniciando servicio...`
       );
       await restartAll();
+      break;
+    case 'devTunnel':
+      void setupDevTunnel();
       break;
     case 'copyUrl':
       await vscode.env.clipboard.writeText(HOST_WS_URL);

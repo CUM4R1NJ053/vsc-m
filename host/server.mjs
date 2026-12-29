@@ -1,12 +1,12 @@
-import { createHash, randomBytes, randomInt } from 'node:crypto';
+import { createHost, fileResources, listen, memorySessions, shellTerminals } from '@ahpd/sdk';
+import { chatReducer } from '@microsoft/agent-host-protocol';
+import { spawn } from 'node:child_process';
+import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { mkdir, readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { createHost, fileResources, listen, memorySessions, shellTerminals } from '@ahpd/sdk';
-import { chatReducer } from '@microsoft/agent-host-protocol';
 
 const DEFAULT_ORIGINS = [
   'http://localhost',
@@ -419,6 +419,50 @@ function generateFixedKey() {
   return String(randomInt(0, 100_000_000)).padStart(8, '0');
 }
 
+const failedAttemptsMap = new Map();
+const MAX_ATTEMPTS = 5;
+const BASE_BAN_TIME = 60000; // 1 minuto base
+
+function isIpBanned(ip) {
+  const info = failedAttemptsMap.get(ip);
+  if (!info || info.attempts < MAX_ATTEMPTS) return false;
+
+  // Backoff exponencial: 1min, 2min, 4min, 8min... (máximo 64min)
+  const power = Math.min(info.attempts - MAX_ATTEMPTS, 6);
+  const banDuration = BASE_BAN_TIME * Math.pow(2, power);
+
+  const now = Date.now();
+  if (now - info.lastAttempt > banDuration) {
+    return false;
+  }
+  return true;
+}
+
+function recordFailedAttempt(ip) {
+  const info = failedAttemptsMap.get(ip) || { attempts: 0 };
+  info.attempts++;
+  info.lastAttempt = Date.now();
+  failedAttemptsMap.set(ip, info);
+}
+
+function secureCompare(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string') return false;
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) {
+    // Hacemos una comparación dummy para mantener el tiempo constante
+    timingSafeEqual(bufA, bufA);
+    return false;
+  }
+  return timingSafeEqual(bufA, bufB);
+}
+
+function logSecurityEvent(event, ip, token) {
+  const maskedToken = token ? `${token.slice(0, 2)}***${token.slice(-1)}` : 'none';
+  const stamp = new Date().toISOString();
+  console.warn(`[SECURITY][${stamp}] ${event} | IP: ${ip} | Token: ${maskedToken}`);
+}
+
 export async function loadOrCreateHostAuth({ authFile = DEFAULT_AUTH_FILE, envToken, rotateKey = false } = {}) {
   const cleanEnv = typeof envToken === 'string' ? envToken.trim() : '';
   if (cleanEnv.length > 0) {
@@ -614,9 +658,9 @@ function buildOpenAiMessages(pastTurns, currentText) {
     }
     const assistantText = Array.isArray(turn?.responseParts)
       ? turn.responseParts
-          .filter((p) => p?.kind === 'markdown' && typeof p.content === 'string')
-          .map((p) => p.content)
-          .join('')
+        .filter((p) => p?.kind === 'markdown' && typeof p.content === 'string')
+        .map((p) => p.content)
+        .join('')
       : '';
     if (assistantText) {
       messages.push({ role: 'assistant', content: assistantText });
@@ -879,20 +923,20 @@ function buildAgent({
 
       const detachAttach = onSessionAttach
         ? onSessionAttach({
-            workspaceDir: baseDir,
-            applyAndEmit,
-            setTitleLocal(nextTitle) {
-              if (!nextTitle) return;
-              title = nextTitle;
-              chat = { ...chat, title };
-              start.emit('session', { type: 'session/titleChanged', title });
-            },
-            setModelFromHost(nextModel) {
-              setLocalModel(nextModel, true);
-            },
-            getActiveModel: () => currentModel,
-            getTurns: () => chat.turns
-          })
+          workspaceDir: baseDir,
+          applyAndEmit,
+          setTitleLocal(nextTitle) {
+            if (!nextTitle) return;
+            title = nextTitle;
+            chat = { ...chat, title };
+            start.emit('session', { type: 'session/titleChanged', title });
+          },
+          setModelFromHost(nextModel) {
+            setLocalModel(nextModel, true);
+          },
+          getActiveModel: () => currentModel,
+          getTurns: () => chat.turns
+        })
         : null;
 
       return {
@@ -1529,28 +1573,28 @@ export async function startLocalHost(options = {}) {
   const homeDirNorm = normalizeWorkspacePath(process.env.HOME || process.env.USERPROFILE || homedir());
   const terminals = baseTerminals
     ? {
-        create(asked) {
-          if (
-            typeof asked.uri === 'string' &&
-            asked.uri.startsWith('ahp-terminal:/vscode') &&
-            existsSync(getBridgeStateFile(workspaceDir, vscBridgeDir))
-          ) {
-            return createLinkedVsCodeTerminal({
-              asked,
-              workspaceDir,
-              vscBridgeDir,
-              pollMs: vscTerminalPollMs
-            });
-          }
-          const rawCwd = typeof asked.cwd === 'string' ? asked.cwd : '';
-          const useWorkspace =
-            !rawCwd || rawCwd === '/' || normalizeWorkspacePath(rawCwd) === homeDirNorm;
-          return baseTerminals.create({
-            ...asked,
-            cwd: useWorkspace ? workspaceDir : rawCwd
+      create(asked) {
+        if (
+          typeof asked.uri === 'string' &&
+          asked.uri.startsWith('ahp-terminal:/vscode') &&
+          existsSync(getBridgeStateFile(workspaceDir, vscBridgeDir))
+        ) {
+          return createLinkedVsCodeTerminal({
+            asked,
+            workspaceDir,
+            vscBridgeDir,
+            pollMs: vscTerminalPollMs
           });
         }
+        const rawCwd = typeof asked.cwd === 'string' ? asked.cwd : '';
+        const useWorkspace =
+          !rawCwd || rawCwd === '/' || normalizeWorkspacePath(rawCwd) === homeDirNorm;
+        return baseTerminals.create({
+          ...asked,
+          cwd: useWorkspace ? workspaceDir : rawCwd
+        });
       }
+    }
     : undefined;
 
   const host = createHost({
