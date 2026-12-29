@@ -25,7 +25,11 @@
     "host": "node host/server.mjs",
     "cap:sync": "cap sync android",
     "check:android": "node scripts/check-android-sdk.mjs",
-    "package:vsix": "node scripts/package-vsix.mjs"
+    "package:vsix": "node scripts/package-vsix.mjs",
+    "tools:ruflo": "cd tools/ruflo && npm run start",
+    "tools:nanolize": "python tools/nanolize/nanolize/cli.py",
+    "tools:decepticon": "python tools/Decepticon/scripts/run.py",
+    "tools:optimize": "python tools/nanolize/nanolize/cli.py src/ --output src_optimized/"
   },
   "license": "MIT",
   "dependencies": {
