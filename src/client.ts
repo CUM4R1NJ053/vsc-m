@@ -69,8 +69,6 @@ const ANSI_ESCAPE_RE = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b
 
 export function splitWsUrlToken(rawUrl: string): { baseUrl: string; extractedToken: string } {
   let trimmed = rawUrl.trim().replace(/\/+$/, '');
-  if (trimmed.startsWith('https://')) trimmed = 'wss://' + trimmed.slice(8);
-  if (trimmed.startsWith('http://')) trimmed = 'ws://' + trimmed.slice(7);
 
   const parsed = new URL(trimmed);
   if (parsed.protocol !== 'ws:' && parsed.protocol !== 'wss:') {
