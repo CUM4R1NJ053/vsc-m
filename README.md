@@ -8,6 +8,18 @@ Lleva el poder de VS Code a tu teléfono Android. Este proyecto permite conectar
 
 ---
 
+## 📸 Capturas reales (Android `Infinix X6525`)
+
+| Conexión | Chat sincronizado | Selector de modelos | Menú lateral |
+| :---: | :---: | :---: | :---: |
+| ![Conexión](docs/assets/screenshot-connect.png) | ![Chat](docs/assets/screenshot-chat.png) | ![Modelos](docs/assets/screenshot-models.png) | ![Menú](docs/assets/screenshot-drawer.png) |
+
+| Archivos | Terminal enlazada | Actividad | Agentes |
+| :---: | :---: | :---: | :---: |
+| ![Archivos](docs/assets/screenshot-files.png) | ![Terminal](docs/assets/screenshot-terminal.png) | ![Actividad](docs/assets/screenshot-activity.png) | ![Agentes](docs/assets/screenshot-agents.png) |
+
+---
+
 ## 🔥 ¿Qué puedes hacer con VSC Mobile?
 
 Olvídate de las apps que solo simulan un editor. Esto se conecta **realmente** a tu VS Code de escritorio:

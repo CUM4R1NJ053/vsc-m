@@ -2,14 +2,20 @@
 
 Guarda aquí las capturas, diagramas y animaciones enlazados desde el [README principal](../../README.md).
 
-## Checklist pendiente (`TODO`)
+## Checklist de recursos
 
-| Archivo sugerido | Qué debe mostrar | Estado |
+| Archivo | Qué muestra | Estado |
 | :--- | :--- | :---: |
-| `screenshot-chat.png` | Pantalla principal de **Chat** conectada con badge `VSC-V1.0.0 (<versión>)`, etiquetas `En ambos · VS Code` / `Desde VS Code (PC)` y chip de modelo | `TODO` |
-| `screenshot-terminal.png` | Pestaña **Terminal** con `TERMINAL VSC (Enlazada)`, ruta real (`cwd`) y salida reflejada | `TODO` |
+| `screenshot-connect.png` | Pantalla inicial de conexión (URL loopback + campo de clave vacío, sin secretos) | ✅ Listo |
+| `screenshot-chat.png` | Pantalla principal de **Chat** conectada con badge `VSC-V1.0.0 (1.108.2)` y barra de 5 pestañas | ✅ Listo |
+| `screenshot-models.png` | Selector buscable de modelos y agentes (`VS CODE (SINCRONIZADO)`) | ✅ Listo |
+| `screenshot-drawer.png` | Menú lateral de conversaciones y estado `Conexión (activa)` | ✅ Listo |
+| `screenshot-files.png` | Explorador de archivos del workspace (solo lectura) | ✅ Listo |
+| `screenshot-terminal.png` | Pestaña **Terminal** con `TERMINAL VSC (Enlazada)`, `cwd` y salida real de `git status` | ✅ Listo |
+| `screenshot-activity.png` | Pestaña **Actividad** con estado `En vivo (2 vías)` y modos disponibles | ✅ Listo |
+| `screenshot-agents.png` | Pestaña **Agentes** mostrando agentes reales del host AHP y acceso directo a chat | ✅ Listo |
 | `screenshot-vscode-ext.png` | Barra inferior de VS Code mostrando **`VSC Mobile: ON`** y el menú de control a 1 click abierto | `TODO` |
-| `connection-diagram.png` | Diagrama limpio de los 3 modos de conexión: USB (`adb reverse`), ADB Wi-Fi y Tailscale Personal (`wss://`) | `TODO` |
+| `connection-diagram.png` | Diagrama limpio de los modos de conexión: USB (`adb reverse`), LAN y túneles `wss://` | `TODO` |
 | `demo.gif` o enlace a vídeo (`30–60 s`) | Flujo completo: abrir VS Code → `VSC Mobile: ON` → enviar mensaje desde Android → cambiar modelo → ejecutar comando en terminal | `TODO` |
 
 ## Recomendaciones
