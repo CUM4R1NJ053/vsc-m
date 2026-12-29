@@ -2,6 +2,11 @@
 
 > **Advertencia:** Este archivo es **solo una guía de estilo y precaución para GitHub Copilot**. No es un control de seguridad real (puede ignorarse ante contenido no confiable o errores del modelo) y **no** se carga automáticamente en Roo, Hermes ni FreeLLMAPI.
 
+## Flujo de Trabajo con Herramientas de IA (2026)
+- **Ruflo:** Úsalo para delegar subtareas que requieran enjambres de agentes (`npm run tools:ruflo`).
+- **Nanolize:** Ejecútalo antes de pedir análisis de archivos grandes para reducir tokens (`npm run tools:optimize`).
+- **Decepticon:** Úsalo para validar la seguridad de los cambios en el host AHP (`npm run tools:decepticon`).
+
 Al finalizar cada tarea o al proponer un cambio importante, cierra siempre tu respuesta con este bloque breve (pensado para pantalla móvil):
 
 ## Resumen de cambios

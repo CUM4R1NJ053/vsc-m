@@ -1,13 +1,24 @@
-# VSC Mobile
+# VSC Mobile 📱💻
 
-[![CI](https://github.com/CUM4R1NJ053/vsc-m/actions/workflows/ci.yml/badge.svg)](https://github.com/CUM4R1NJ053/vsc-m/actions/workflows/ci.yml)
-[![Licencia: MIT](https://img.shields.io/badge/Licencia-MIT-blue.svg)](LICENSE.txt)
+**Conecta VS Code con tu teléfono Android de forma nativa.** Controla agentes de IA, ejecuta comandos, revisa tus proyectos y usa la terminal integrada sin cables (cuando estés en la misma red Wi‑Fi) o por cable USB.
 
-**Controla VS Code desde tu teléfono Android: usa asistentes de inteligencia artificial, ejecuta comandos y revisa tus proyectos desde cualquier lugar.**
+![License](https://img.shields.io/badge/License-MIT-blue.svg)
+![Node](https://img.shields.io/badge/Node->=22.12.0-brightgreen.svg)
+![Android](https://img.shields.io/badge/Android-10%2B-lightgrey.svg)
+![VS Code](https://img.shields.io/badge/VS%20Code-1.90%2B-success.svg)
 
-Conecta tu móvil (**Android 10 o superior**) al chat de agentes, los modelos, los archivos y la terminal de **Visual Studio Code** con **costo de infraestructura \$0** y **sin obligarte a actualizar VS Code** (compatible tanto con versiones clásicas como `1.108.2` mediante extensión puente local, como con `1.129+` a nivel de protocolo AHP).
+---
 
-> **Estado del proyecto:** Beta temprana / desarrollo activo (`v0.1.0` en `package.json`, extensión de VS Code `v0.3.3`, etiqueta visual `VSC-V1.0.0` en la interfaz). Funciona en local por USB (`adb reverse`) y documenta opciones remotas gratuitas con `wss://`. **Todavía no hay GitHub Releases ni APKs firmados publicados.**
+## � En desarrollo / Pendientes (No rompen el flujo actual)
+
+| Característica | Estado | Próximos pasos |
+| :--- | :---: | :--- |
+| **Conexión por red local (LAN / Wi‑Fi sin cable ni ADB)** | 🟡 Opt‑in, beta temprana | Activado desde `Modo Red local (LAN)` (`AHP_HOST_BIND=0.0.0.0:8765`). Funciona en APK debug (`ws://` privado RFC1918). |
+| **Conexión remota nativa sin apps externas / push** | 🟡 Planificado | Ver [docs/ROADMAP.md](docs/ROADMAP.md). Próxima fase: integración de Dev Tunnels / Tailscale / ZeroTier. |
+| **Almacenamiento con `AndroidKeyStore` + biometría** | 🟡 Pendiente | Actualmente la clave fija vive en `localStorage` en loopback; Keystore aplica en Fase 3. |
+| **APK Android firmado y GitHub Releases** | 🟡 Pendiente | Solo existe build **debug** por CI (`ci.yml`). La firma y publicación en Releases están pendientes. |
+| **Empaquetador Node (`npm run package:vsix`)** | 🟡 Pendiente (con error) | `scripts/package‑vsix.mjs` usa `require()` en ESM y requiere `zip‑a` (no instalado). Se usa `pack‑extension.ps1 -Install -Force`. |
+| **Selección de transporte en la extensión** | 🟡 Integrada | Ahora incluye USB, LAN y **Microsoft Dev Tunnels** (requiere CLI `devtunnel`). |
 
 ---
 
