@@ -29,13 +29,11 @@ let stateFilePath = null;
 let activeToken = '';
 let activePort = 0;
 
-// Telegram bot state
-// (WIP: removed for cleanup)
-
 // Managed child processes
 let hostProc = null;
 let devProc = null;
 let adbProc = null;
+let tunnelProc = null;
 let lifecycleBusy = false;
 
 // Linked integrated terminal state (in-memory capped mirror)
@@ -403,10 +401,6 @@ function consumeRecentMobileCommand(cmd) {
   return false;
 }
 
-function getTelegramBotToken() {
-  return vscode.workspace.getConfiguration('vscMobileBridge').get('telegramBotToken') || '';
-}
-
 function getStateDir() {
   return path.join(
     process.env.LOCALAPPDATA || path.join(os.homedir(), '.vsc-mobile-bridge'),
@@ -691,46 +685,6 @@ function handleRequest(req, res) {
     return;
   }
 
-  if (req.method === 'POST' && urlPath === '/file/approveModification') {
-    readJsonBody(req)
-      .then(async (body) => {
-        const fileName = typeof body.fileName === 'string' ? body.fileName : '';
-        if (!fileName) {
-          sendJson(res, 400, { ok: false, error: 'Falta fileName' });
-          return;
-        }
-        // Dispatch the approval to VS Code
-        try {
-          await vscode.commands.executeCommand('vscMobileBridge.approveModification', fileName);
-          sendJson(res, 200, { ok: true });
-        } catch (err) {
-          sendJson(res, 500, { ok: false, error: err.message });
-        }
-      })
-      .catch((err) => sendJson(res, 500, { ok: false, error: err.message }));
-    return;
-  }
-
-  if (req.method === 'POST' && urlPath === '/file/rejectModification') {
-    readJsonBody(req)
-      .then(async (body) => {
-        const fileName = typeof body.fileName === 'string' ? body.fileName : '';
-        if (!fileName) {
-          sendJson(res, 400, { ok: false, error: 'Falta fileName' });
-          return;
-        }
-        // Dispatch the rejection to VS Code
-        try {
-          await vscode.commands.executeCommand('vscMobileBridge.rejectModification', fileName);
-          sendJson(res, 200, { ok: true });
-        } catch (err) {
-          sendJson(res, 500, { ok: false, error: err.message });
-        }
-      })
-      .catch((err) => sendJson(res, 500, { ok: false, error: err.message }));
-    return;
-  }
-
   if (req.method === 'POST' && urlPath === '/terminal/select') {
     readJsonBody(req)
       .then((body) => {
@@ -773,148 +727,6 @@ function handleRequest(req, res) {
         sendJson(res, 200, { ok: true, clearSeq: termClearSeq });
       })
       .catch((err) => sendJson(res, 500, { ok: false, error: err.message }));
-    return;
-  }
-
-  if (req.method === 'POST' && urlPath === '/telegram/webhook') {
-    readJsonBody(req)
-      .then(async (body) => {
-        if (!body || !body.message) {
-          sendJson(res, 400, { ok: false, error: 'Invalid update' });
-          return;
-        }
-        const message = body.message;
-        const chatId = message.chat?.id?.toString() || '';
-        const text = message.text || '';
-
-        if (!chatId || !text) {
-          sendJson(res, 200, { ok: true });
-          return;
-        }
-
-        // Verify update is from Telegram (basic check)
-        const botToken = getTelegramBotToken();
-        if (botToken && body.update_id) {
-          // Simple verification - in production, use getUpdates offset
-          // For now, we just check that the update has the expected structure
-        }
-
-        // Handle Telegram commands
-        const commands = text.split(' ')[0].toLowerCase();
-
-        switch (commands) {
-          case '/vsc status':
-            // Show VSC Mobile status
-            try {
-              const wsPath = getWorkspacePath();
-              const st = wsPath ? await getLiveStatus() : { bridgeUp: false, hostUp: false, devUp: false, adbUp: false };
-              sendJson(res, 200, {
-                ok: true,
-                chatId,
-                status: st
-              });
-            } catch (err) {
-              sendJson(res, 500, { ok: false, error: err.message });
-            }
-            return;
-
-          case '/vsc start':
-            // Start VSC Mobile
-            try {
-              await vscode.commands.executeCommand('vscMobileBridge.start');
-              sendJson(res, 200, {
-                ok: true,
-                chatId,
-                action: 'started'
-              });
-            } catch (err) {
-              sendJson(res, 500, { ok: false, error: err.message });
-            }
-            return;
-
-          case '/vsc stop':
-            // Stop VSC Mobile
-            try {
-              await vscode.commands.executeCommand('vscMobileBridge.stop');
-              sendJson(res, 200, {
-                ok: true,
-                chatId,
-                action: 'stopped'
-              });
-            } catch (err) {
-              sendJson(res, 500, { ok: false, error: err.message });
-            }
-            return;
-
-          case '/vsc restart':
-            // Restart VSC Mobile
-            try {
-              await vscode.commands.executeCommand('vscMobileBridge.restart');
-              sendJson(res, 200, {
-                ok: true,
-                chatId,
-                action: 'restarted'
-              });
-            } catch (err) {
-              sendJson(res, 500, { ok: false, error: err.message });
-            }
-            return;
-
-          case '/vsc models':
-            // List available models
-            try {
-              const models = await listRegisteredModels();
-              sendJson(res, 200, {
-                ok: true,
-                chatId,
-                models
-              });
-            } catch (err) {
-              sendJson(res, 500, { ok: false, error: err.message });
-            }
-            return;
-
-          case '/vsc chat':
-            // Send a message to chat
-            try {
-              const prompt = text.substring('/vsc chat'.length).trim();
-              if (!prompt) {
-                sendJson(res, 400, { ok: false, error: 'Falta el mensaje después de /vsc chat' });
-                return;
-              }
-              await vscode.commands.executeCommand('workbench.action.chat.newChat');
-              // Send the message after a short delay
-              setTimeout(async () => {
-                try {
-                  await vscode.commands.executeCommand('workbench.action.chat.send');
-                } catch (e) {
-                  // Ignore send errors
-                }
-              }, 500);
-              sendJson(res, 200, {
-                ok: true,
-                chatId,
-                action: 'chat_started',
-                prompt
-              });
-            } catch (err) {
-              sendJson(res, 500, { ok: false, error: err.message });
-            }
-            return;
-
-          default:
-            // Unknown command, respond with help
-            sendJson(res, 200, {
-              ok: true,
-              chatId,
-              help: 'Comandos disponibles:\n/vsc status - Estado actual\n/vsc start - Encender puente\n/vsc stop - Apagar puente\n/vsc restart - Reiniciar\n/vsc models - Listar modelos\n/vsc chat <mensaje> - Enviar mensaje'
-            });
-        }
-      })
-      .catch((err) => {
-        log(`Error en webhook de Telegram: ${err.message}`);
-        sendJson(res, 500, { ok: false, error: err.message });
-      });
     return;
   }
 
@@ -1154,10 +966,11 @@ async function stopAll(silent = false) {
   lifecycleBusy = true;
   try {
     log('Deteniendo VSC Mobile...');
-    await Promise.all([killTree(hostProc), killTree(devProc), killTree(adbProc)]);
+    await Promise.all([killTree(hostProc), killTree(devProc), killTree(adbProc), killTree(tunnelProc)]);
     hostProc = null;
     devProc = null;
     adbProc = null;
+    tunnelProc = null;
     await stopBridgeServer();
     await delay(250);
     await refreshStatusBar();
@@ -1226,319 +1039,27 @@ async function showStatusAndCopyKey() {
   }
 }
 
-async function telegramStatus() {
-  const chatPrompt = await vscode.window.showInputBox({
-    prompt: 'ID de chat de Telegram',
-    placeHolder: 'ej: 123456789'
-  });
-  if (!chatPrompt) return;
-
-  const wsPath = getWorkspacePath();
-  const st = wsPath ? await getLiveStatus() : { bridgeUp: false, hostUp: false, devUp: false, adbUp: false };
-
-  const botToken = getTelegramBotToken();
-
-  // Try to send a message to verify the bot token
-  if (botToken) {
-    try {
-      const http = require('node:http');
-      const data = JSON.stringify({
-        chat_id: chatPrompt,
-        text: '🔍 Verificación del bot VSC Mobile'
-      });
-
-      const result = await new Promise((resolve, reject) => {
-        const options = {
-          hostname: 'api.telegram.org',
-          path: `/bot${botToken}/sendMessage`,
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Content-Length': Buffer.byteLength(data)
-          }
-        };
-
-        const req = http.request(options, (res) => {
-          let data = '';
-          res.on('data', (chunk) => data += chunk);
-          res.on('end', () => resolve({ status: res.statusCode, body: data }));
-        });
-
-        req.on('error', reject);
-        req.write(data);
-        req.end();
-      });
-
-      vscode.window.showInformationMessage(`✅ Bot de Telegram respondido. Status: bridge=${st.bridgeUp}`);
-    } catch (err) {
-      vscode.window.showErrorMessage(`❌ Error al contactar al bot: ${err.message}`);
-    }
-  } else {
-    vscode.window.showInformationMessage('⚠️ No configurado token de bot de Telegram. Usa /vsc status en Telegram.');
-  }
-
-  vscode.window.showInformationMessage(`Status actualizado: bridge=${st.bridgeUp}`);
-}
-
-async function telegramStart() {
-  const chatPrompt = await vscode.window.showInputBox({
-    prompt: 'ID de chat de Telegram',
-    placeHolder: 'ej: 123456789'
-  });
-  if (!chatPrompt) return;
-
-  await vscode.commands.executeCommand('vscMobileBridge.start');
-
-  const botToken = getTelegramBotToken();
-  if (botToken) {
-    try {
-      const http = require('node:http');
-      const data = JSON.stringify({
-        chat_id: chatPrompt,
-        text: '✅ VSC Mobile bridge encendido'
-      });
-
-      const result = await new Promise((resolve, reject) => {
-        const options = {
-          hostname: 'api.telegram.org',
-          path: `/bot${botToken}/sendMessage`,
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Content-Length': Buffer.byteLength(data)
-          }
-        };
-
-        const req = http.request(options, (res) => {
-          let data = '';
-          res.on('data', (chunk) => data += chunk);
-          res.on('end', () => resolve({ status: res.statusCode, body: data }));
-        });
-
-        req.on('error', reject);
-        req.write(data);
-        req.end();
-      });
-    } catch (err) {
-      log(`Error sending Telegram start message: ${err.message}`);
-    }
-  }
-
-  vscode.window.showInformationMessage('✅ Puente VSC Mobile encendido');
-}
-
-async function telegramStop() {
-  const chatPrompt = await vscode.window.showInputBox({
-    prompt: 'ID de chat de Telegram',
-    placeHolder: 'ej: 123456789'
-  });
-  if (!chatPrompt) return;
-
-  await vscode.commands.executeCommand('vscMobileBridge.stop');
-
-  const botToken = getTelegramBotToken();
-  if (botToken) {
-    try {
-      const http = require('node:http');
-      const data = JSON.stringify({
-        chat_id: chatPrompt,
-        text: '⏹️ VSC Mobile bridge apagado'
-      });
-
-      const result = await new Promise((resolve, reject) => {
-        const options = {
-          hostname: 'api.telegram.org',
-          path: `/bot${botToken}/sendMessage`,
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Content-Length': Buffer.byteLength(data)
-          }
-        };
-
-        const req = http.request(options, (res) => {
-          let data = '';
-          res.on('data', (chunk) => data += chunk);
-          res.on('end', () => resolve({ status: res.statusCode, body: data }));
-        });
-
-        req.on('error', reject);
-        req.write(data);
-        req.end();
-      });
-    } catch (err) {
-      log(`Error sending Telegram stop message: ${err.message}`);
-    }
-  }
-
-  vscode.window.showInformationMessage('⏹️ Puente VSC Mobile apagado');
-}
-
-async function telegramRestart() {
-  const chatPrompt = await vscode.window.showInputBox({
-    prompt: 'ID de chat de Telegram',
-    placeHolder: 'ej: 123456789'
-  });
-  if (!chatPrompt) return;
-
-  await vscode.commands.executeCommand('vscMobileBridge.restart');
-
-  const botToken = getTelegramBotToken();
-  if (botToken) {
-    try {
-      const http = require('node:http');
-      const data = JSON.stringify({
-        chat_id: chatPrompt,
-        text: '🔄 VSC Mobile bridge reiniciado'
-      });
-
-      const result = await new Promise((resolve, reject) => {
-        const options = {
-          hostname: 'api.telegram.org',
-          path: `/bot${botToken}/sendMessage`,
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Content-Length': Buffer.byteLength(data)
-          }
-        };
-
-        const req = http.request(options, (res) => {
-          let data = '';
-          res.on('data', (chunk) => data += chunk);
-          res.on('end', () => resolve({ status: res.statusCode, body: data }));
-        });
-
-        req.on('error', reject);
-        req.write(data);
-        req.end();
-      });
-    } catch (err) {
-      log(`Error sending Telegram restart message: ${err.message}`);
-    }
-  }
-
-  vscode.window.showInformationMessage('🔄 Puente VSC Mobile reiniciado');
-}
-
-async function telegramModels() {
-  const chatPrompt = await vscode.window.showInputBox({
-    prompt: 'ID de chat de Telegram',
-    placeHolder: 'ej: 123456789'
-  });
-  if (!chatPrompt) return;
-
-  const models = await listRegisteredModels();
-
-  const botToken = getTelegramBotToken();
-  if (botToken && models.length > 0) {
-    const modelList = models.map((m, i) => `${i + 1}. ${m.vendor}/${m.id} - ${m.name || m.identifier}`).join('\n');
-    const message = `🤖 Modelos disponibles:\n${modelList}`;
-
-    try {
-      const http = require('node:http');
-      const payload = JSON.stringify({ chat_id: chatPrompt, text: message });
-
-      const result = await new Promise((resolve, reject) => {
-        const options = {
-          hostname: 'api.telegram.org',
-          path: `/bot${botToken}/sendMessage`,
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Content-Length': Buffer.byteLength(payload)
-          }
-        };
-
-        const req = http.request(options, (res) => {
-          let data = '';
-          res.on('data', (chunk) => data += chunk);
-          res.on('end', () => resolve({ status: res.statusCode, body: data }));
-        });
-
-        req.on('error', reject);
-        req.write(payload);
-        req.end();
-      });
-    } catch (err) {
-      log(`Error sending Telegram models message: ${err.message}`);
-    }
-  }
-
-  vscode.window.showInformationMessage(`🤖 ${models.length} modelos listados`);
-}
-
-async function telegramChat() {
-  const chatPrompt = await vscode.window.showInputBox({
-    prompt: 'ID de chat de Telegram',
-    placeHolder: 'ej: 123456789'
-  });
-  if (!chatPrompt) return;
-
-  const prompt = await vscode.window.showInputBox({
-    prompt: 'Mensaje a enviar',
-    placeHolder: 'Escribe tu mensaje aquí...'
-  });
-  if (!prompt) return;
-
-  await vscode.commands.executeCommand('workbench.action.chat.newChat');
-
-  // Small delay to let chat open, then send message
-  setTimeout(async () => {
-    try {
-      await vscode.commands.executeCommand('workbench.action.chat.send');
-    } catch (e) {
-      // Ignore
-    }
-  }, 500);
-
-  const botToken = getTelegramBotToken();
-  if (botToken) {
-    try {
-      const http = require('node:http');
-      const data = JSON.stringify({
-        chat_id: chatPrompt,
-        text: `💬 Mensaje enviado desde VSC Mobile: "${prompt}"`
-      });
-
-      const result = await new Promise((resolve, reject) => {
-        const options = {
-          hostname: 'api.telegram.org',
-          path: `/bot${botToken}/sendMessage`,
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Content-Length': Buffer.byteLength(data)
-          }
-        };
-
-        const req = http.request(options, (res) => {
-          let data = '';
-          res.on('data', (chunk) => data += chunk);
-          res.on('end', () => resolve({ status: res.statusCode, body: data }));
-        });
-
-        req.on('error', reject);
-        req.write(data);
-        req.end();
-      });
-    } catch (err) {
-      log(`Error sending Telegram chat message: ${err.message}`);
-    }
-  }
-
-  vscode.window.showInformationMessage('💬 Mensaje enviado al chat');
-}
-
 async function setupDevTunnel() {
   const wsDir = resolveProjectDir();
   if (!wsDir) return;
 
-  // 1. Verificar si devtunnel está instalado
+  if (isProcAlive(tunnelProc)) {
+    const pick = await vscode.window.showInformationMessage(
+      'Ya hay un Dev Tunnel gestionado activo.',
+      'Detener túnel'
+    );
+    if (pick === 'Detener túnel') {
+      await killTree(tunnelProc);
+      tunnelProc = null;
+      vscode.window.showInformationMessage('Dev Tunnel detenido.');
+    }
+    return;
+  }
+
   const isInstalled = await checkCommand('devtunnel');
   if (!isInstalled) {
     const res = await vscode.window.showErrorMessage(
-      'Microsoft Dev Tunnel CLI no está instalado. Es necesario para la conexión remota.',
+      'Microsoft Dev Tunnel CLI no está instalado en PATH.',
       'Ver instrucciones',
       'Descargar (GitHub)'
     );
@@ -1550,25 +1071,65 @@ async function setupDevTunnel() {
     return;
   }
 
-  // 2. Ejecutar login si es necesario (vía terminal integrada para que el usuario pueda interactuar)
-  const tunnelTerm = vscode.window.createTerminal('VSC Mobile Tunnel');
-  tunnelTerm.show();
-  tunnelTerm.sendText('devtunnel user login');
+  const envToken = String(process.env.AHP_HOST_TOKEN || '').trim();
+  if (envToken.length < 16) {
+    vscode.window.showErrorMessage(
+      'Por seguridad, no se permite abrir un túnel público con la clave de 8 dígitos. Define AHP_HOST_TOKEN (>=16 caracteres, recomendado 32+ bytes) antes de iniciar Dev Tunnel.'
+    );
+    return;
+  }
 
-  const setup = await vscode.window.showInformationMessage(
-    'Inicia sesión en la terminal y haz clic aquí para crear el túnel.',
-    'Crear Túnel'
-  );
-  if (setup !== 'Crear Túnel') return;
+  const loggedIn = await checkCommandArgs('devtunnel', ['user', 'show']);
+  if (!loggedIn) {
+    const loginTerm = vscode.window.createTerminal('VSC Mobile Tunnel Login');
+    loginTerm.show();
+    loginTerm.sendText('devtunnel user login');
+    vscode.window.showInformationMessage(
+      'Completa devtunnel user login en la terminal y vuelve a elegir Microsoft Dev Tunnel.'
+    );
+    return;
+  }
 
-  tunnelTerm.sendText(`devtunnel host -p ${HOST_PORT} --allow-anonymous`);
-  vscode.window.showInformationMessage('Túnel iniciado. Busca la URL "https://..." en la terminal y cámbiala a "wss://" en tu móvil.');
+  log(`Iniciando Dev Tunnel en puerto ${HOST_PORT}...`);
+  let urlShown = false;
+  tunnelProc = spawn('devtunnel', ['host', '-p', String(HOST_PORT), '--allow-anonymous'], {
+    windowsHide: true,
+    shell: false
+  });
+  const handleLine = (chunk) => {
+    const text = String(chunk);
+    log(`[tunnel] ${text.trimEnd()}`);
+    if (!urlShown) {
+      const match = text.match(/https:\/\/[^\s]+\.devtunnels\.ms[^\s]*/i);
+      if (match) {
+        urlShown = true;
+        const wsUrl = match[0].replace(/^https:\/\//i, 'wss://');
+        void vscode.env.clipboard.writeText(wsUrl);
+        vscode.window.showInformationMessage(`Dev Tunnel activo. URL copiada: ${wsUrl}`);
+      }
+    }
+  };
+  tunnelProc.stdout?.on('data', handleLine);
+  tunnelProc.stderr?.on('data', handleLine);
+  tunnelProc.on('error', (err) => {
+    log(`[tunnel ERR] ${err.message}`);
+    tunnelProc = null;
+  });
+  tunnelProc.on('exit', (code) => {
+    log(`[tunnel] salió (código ${code ?? '?'})`);
+    tunnelProc = null;
+  });
 }
 
 async function checkCommand(cmd) {
+  const where = process.platform === 'win32' ? 'where' : 'which';
+  return checkCommandArgs(where, [cmd]);
+}
+
+function checkCommandArgs(cmd, args) {
   return new Promise((resolve) => {
-    const where = process.platform === 'win32' ? 'where' : 'which';
-    const cp = spawn(where, [cmd]);
+    const cp = spawn(cmd, args, { windowsHide: true, shell: false });
+    cp.on('error', () => resolve(false));
     cp.on('close', (code) => resolve(code === 0));
   });
 }

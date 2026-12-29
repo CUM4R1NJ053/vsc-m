@@ -14,7 +14,7 @@ Olvídate de las apps que solo simulan un editor. Esto se conecta **realmente** 
 
 * **IA Sincronizada**: Chatea con Copilot o tus modelos locales desde el teléfono. Si cambias de modelo en el PC, se cambia en el móvil.
 * **Terminal Real**: Ejecuta `npm install`, corre tus tests o cualquier comando de consola directamente desde el teléfono.
-* **Seguridad Primero**: Conexión protegida por clave de 8 dígitos (estilo AnyDesk) y baneo automático si alguien intenta adivinar tu clave.
+* **Seguridad Primero**: Conexión protegida por clave de 8 dígitos en local (o `AHP_HOST_TOKEN` fuerte >= 16 caracteres para túneles), comparación en tiempo constante y bloqueo temporal automático (`HTTP 429` con backoff exponencial) tras 5 intentos fallidos.
 * **Cero Cables**: Funciona por USB (adb), por Wi-Fi local o incluso desde la calle usando Microsoft Dev Tunnels.
 * **Explorador Ligero**: Revisa tus archivos rápido (lectura de hasta 64KB por archivo) con bloqueo automático de archivos sensibles como `.env`.
 
@@ -53,8 +53,8 @@ Necesitas tener **Node.js 22+**, **Git**, **VS Code** y **ADB** instalados en tu
 
 Este es un proyecto personal en constante mejora. Aquí el resumen real de lo que hay:
 
-* ✅ **Listo y funcionando**: Chat sincronizado, Terminal, Cambio de Modelos, Conexión USB/LAN, Seguridad Anti-Fuerza Bruta.
-* 🟡 **En desarrollo**: Notificaciones push, seguridad biométrica (huella), empaquetado `.vsix` desde Node.
+* ✅ **Listo y funcionando**: Chat sincronizado, Terminal, Cambio de Modelos, Pestaña de Agentes conectados, Conexión USB/LAN, Seguridad Anti-Fuerza Bruta (`HTTP 429` + backoff exponencial), empaquetado `.vsix` desde Node.
+* 🟡 **En desarrollo**: Notificaciones push (falta `google-services.json`), seguridad biométrica real (`AndroidKeyStore`).
 * 🔴 **Por hacer**: Publicación oficial en tiendas, modo offline total.
 
 ---
@@ -75,6 +75,6 @@ Este proyecto nació por pura necesidad. Quería usar VS Code desde el teléfono
 
 ---
 
-## �📄 Licencia
+## 📄 Licencia
 
 MIT - Úsalo, mejóralo o compártelo.

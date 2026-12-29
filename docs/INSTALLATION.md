@@ -57,7 +57,7 @@ En **Windows (PowerShell)**, desde la raíz del proyecto:
 .\scripts\pack-extension.ps1 -Install -Force
 ```
 
-> **Nota:** no uses `npm run package:vsix` por ahora; `scripts/package-vsix.mjs` falla en modo ESM (`require is not defined`) y depende de `zip-a`, que no está en `package.json`.
+> **Nota:** también puedes generar el `.vsix` en cualquier plataforma con `npm run package:vsix` (pure ESM, sin dependencias externas).
 
 Luego recarga VS Code una sola vez:
 

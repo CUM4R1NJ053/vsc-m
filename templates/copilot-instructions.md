@@ -4,9 +4,7 @@
 
 ## Flujo de Trabajo con Herramientas de IA (2026)
 
-- **Ruflo:** Úsalo para delegar subtareas que requieran enjambres de agentes (`npm run tools:ruflo`).
-- **Nanolize:** Ejecútalo antes de pedir análisis de archivos grandes para reducir tokens (`npm run tools:optimize`).
-- **Decepticon:** Úsalo para validar la seguridad de los cambios en el host AHP (`npm run tools:decepticon`).
+- Los submódulos opcionales en `tools/` (`ruflo`, `nanolize`, `Decepticon`) requieren inicializar `.gitmodules` y sus propias dependencias locales antes de usarlos; usa los scripts estándar del proyecto (`npm run typecheck`, `npm test`, `npm run test:e2e`, `npm run build`).
 
 Al finalizar cada tarea o al proponer un cambio importante, cierra siempre tu respuesta con este bloque breve (pensado para pantalla móvil):
 

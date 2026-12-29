@@ -1,0 +1,9 @@
+[submodule "tools/Decepticon"]
+	path = tools/Decepticon
+	url = https://github.com/BitterSecurity/Decepticon.git
+[submodule "tools/nanolize"]
+	path = tools/nanolize
+	url = https://github.com/NVlabs/nanolize.git
+[submodule "tools/ruflo"]
+	path = tools/ruflo
+	url = https://github.com/ruvnet/ruflo.git

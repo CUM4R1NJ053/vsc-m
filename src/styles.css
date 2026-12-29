@@ -503,7 +503,7 @@ select {
 .tabbar {
   flex: 0 0 auto;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   background: var(--bg-deep);
   border-top: 1px solid var(--line);
   padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
@@ -516,7 +516,7 @@ select {
   border-radius: 10px;
   background: transparent;
   color: var(--muted);
-  font-size: 11.5px;
+  font-size: 10.5px;
   font-weight: 500;
   display: flex;
   flex-direction: column;
@@ -533,7 +533,7 @@ select {
 .tab-badge {
   position: absolute;
   top: 4px;
-  right: 26%;
+  right: 18%;
   min-width: 16px;
   height: 16px;
   padding: 0 4px;

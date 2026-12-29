@@ -20,10 +20,11 @@ Este documento describe con honestidad qué controles existen **hoy** y qué rie
 1. **Loopback estricto por defecto (`127.0.0.1`) y LAN opt-in:**
    - `host/server.mjs` solo escucha en `127.0.0.1:8765` por defecto. Solo se abre en `0.0.0.0` cuando activas explícitamente `AHP_HOST_BIND=0.0.0.0` o `vscMobileBridge.allowLan: true`.
    - `companion-ext/extension.js` solo escucha en `127.0.0.1` con puerto dinámico y Bearer token aleatorio por sesión (comparado con `crypto.timingSafeEqual`).
-2. **Validación de transporte y origen:**
+2. **Validación de transporte, origen y anti-fuerza bruta:**
    - `src/client.ts` rechaza `ws://` hacia cualquier host público (solo permite `ws://` en loopback o LAN privada RFC1918 / `*.local`; exige `wss://` en hosts públicos).
-   - `host/server.mjs` valida el header `Origin` (`403` si no está permitido; ampliable con `AHP_ALLOWED_ORIGINS`) y el token (`401` si falta o no coincide).
-   - En Android, `cleartextTrafficPermitted="true"` existe **únicamente** en `android/app/src/debug/res/xml/network_security_config.xml` (para loopback USB y LAN privada en debug). Los builds **release** exigen TLS/`wss://`.
+   - `host/server.mjs` interpone una compuerta HTTP/WS que valida el header `Origin` (`403` si no está permitido en HTTP y WebSocket; ampliable con `AHP_ALLOWED_ORIGINS`), compara el token en tiempo constante (`SHA-256` + `crypto.timingSafeEqual`), aplica rate limiting por IP con backoff exponencial (`429` + `Retry-After` tras 5 intentos fallidos, con poda TTL y límite de entradas) y registra eventos de seguridad con el token enmascarado.
+   - `AHP_HOST_TOKEN` exige al menos 16 caracteres (recomendado 32+ bytes aleatorios para túneles públicos) y nunca se imprime en stdout.
+   - En Android, `cleartext: isDevBuild` en `capacitor.config.ts` y `cleartextTrafficPermitted="true"` existen **únicamente** en builds **debug**. Los builds **release** tienen `cleartext: false` y exigen TLS/`wss://`.
 3. **Clave fija persistente y rotación:**
    - Generada por defecto con `crypto.randomInt(0, 100_000_000)` (`8 dígitos`, formato `^\d{8}$`) y guardada en `.vsc-bridge/host-auth.json` (excluido por `.gitignore`).
    - Las claves de 8 dígitos (`10⁸` combinaciones) están pensadas para uso local (`127.0.0.1` + USB `adb reverse` o malla privada Tailscale). Si expones el host fuera de loopback o a redes no confiables, define un `AHP_HOST_TOKEN` largo por variable de entorno.

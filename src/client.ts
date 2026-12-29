@@ -68,7 +68,9 @@ const MAX_TERMINAL_CHARS = 60_000;
 const ANSI_ESCAPE_RE = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g;
 
 export function splitWsUrlToken(rawUrl: string): { baseUrl: string; extractedToken: string } {
-  let trimmed = rawUrl.trim().replace(/\/+$/, '');
+  let trimmed = rawUrl.trim();
+  if (/^https:\/\//i.test(trimmed)) trimmed = `wss://${trimmed.slice(8)}`;
+  else if (/^http:\/\//i.test(trimmed)) trimmed = `ws://${trimmed.slice(7)}`;
 
   const parsed = new URL(trimmed);
   if (parsed.protocol !== 'ws:' && parsed.protocol !== 'wss:') {
@@ -76,6 +78,9 @@ export function splitWsUrlToken(rawUrl: string): { baseUrl: string; extractedTok
   }
   const extractedToken = parsed.searchParams.get('tkn')?.trim() ?? '';
   parsed.searchParams.delete('tkn');
+  if (parsed.pathname.length > 1) {
+    parsed.pathname = parsed.pathname.replace(/\/+$/, '') || '/';
+  }
   return { baseUrl: parsed.toString(), extractedToken };
 }
 

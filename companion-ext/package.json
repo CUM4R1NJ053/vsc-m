@@ -39,30 +39,6 @@
       {
         "command": "vscMobileBridge.status",
         "title": "VSC Mobile: Ver estado y clave fija"
-      },
-      {
-        "command": "vscMobileBridge.telegramStatus",
-        "title": "VSC Mobile: Estado del bot Telegram"
-      },
-      {
-        "command": "vscMobileBridge.telegramStart",
-        "title": "VSC Mobile: Iniciar bot Telegram"
-      },
-      {
-        "command": "vscMobileBridge.telegramStop",
-        "title": "VSC Mobile: Detener bot Telegram"
-      },
-      {
-        "command": "vscMobileBridge.telegramRestart",
-        "title": "VSC Mobile: Reiniciar bot Telegram"
-      },
-      {
-        "command": "vscMobileBridge.telegramModels",
-        "title": "VSC Mobile: Lista de modelos AI"
-      },
-      {
-        "command": "vscMobileBridge.telegramChat",
-        "title": "VSC Mobile: Abrir chat enlazado"
       }
     ],
     "configuration": {
@@ -82,11 +58,6 @@
           "type": "string",
           "default": "",
           "description": "Ruta del proyecto VSC Mobile (se detecta y guarda automáticamente al abrir la carpeta del repo)."
-        },
-        "vscMobileBridge.telegramBotToken": {
-          "type": "string",
-          "default": "",
-          "description": "Token del bot de Telegram (obtenido de @BotFather). Configura esto para habilitar la integración con Telegram."
         }
       }
     }

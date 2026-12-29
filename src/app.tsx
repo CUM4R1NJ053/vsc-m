@@ -64,7 +64,6 @@ import {
   transitionToSending,
   type QueueItem
 } from './queue.js';
-import { AppServices } from './services.js';
 
 type ConnStatus = 'disconnected' | 'connecting' | 'connected' | 'error';
 type ActiveTab = 'chat' | 'files' | 'terminal' | 'activity' | 'agents';
@@ -225,17 +224,8 @@ export function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('chat');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [connSheetOpen, setConnSheetOpen] = useState(false);
-  const [authenticated, setAuthenticated] = useState(false);
   const [modelSheetOpen, setModelSheetOpen] = useState(false);
   const [modelQuery, setModelQuery] = useState('');
-  const [diffModalOpen, setDiffModalOpen] = useState(false);
-  const [currentDiff, setCurrentDiff] = useState({ plan: '', diff: '' });
-  // @ts-ignore
-  const _unused = setCurrentDiff;
-
-  useEffect(() => {
-    AppServices.authenticateUser().then(setAuthenticated);
-  }, []);
 
   const [currentDirUri, setCurrentDirUri] = useState<URI>('');
   const [entries, setEntries] = useState<DirectoryEntry[]>([]);
@@ -804,36 +794,6 @@ export function App() {
     }
   };
 
-  const handleApproveModification = async (fileName: string) => {
-    const conn = connRef.current;
-    if (!conn || !currentDirUri) return;
-    const fileUri = joinChildUri(currentDirUri, fileName, false);
-    try {
-      await conn.client.dispatch(fileUri, {
-        type: 'file/approveModification',
-        fileName
-      } as unknown as any);
-      setErrorMsg(`Modificación de ${fileName} aprobada`);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : String(err));
-    }
-  };
-
-  const handleRejectModification = async (fileName: string) => {
-    const conn = connRef.current;
-    if (!conn || !currentDirUri) return;
-    const fileUri = joinChildUri(currentDirUri, fileName, false);
-    try {
-      await conn.client.dispatch(fileUri, {
-        type: 'file/rejectModification',
-        fileName
-      } as unknown as any);
-      setErrorMsg(`Modificación de ${fileName} rechazada`);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : String(err));
-    }
-  };
-
   const attachTerminal = async (conn: AhpConnection, uri: URI) => {
     await stopTerminalWatch();
     setTerminalUri(uri);
@@ -1349,38 +1309,20 @@ export function App() {
               ) : (
                 <div class="stack" style={{ gap: '4px' }}>
                   {entries.map((entry) => (
-                    <div class="list-row" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <button
-                        key={entry.name}
-                        class="list-row"
-                        onClick={() => void handleOpenEntry(entry)}
-                      >
-                        <span class="list-row-main">
-                          {entry.type === 'directory' ? (
-                            <IconFolder size={16} />
-                          ) : (
-                            <IconFile size={16} />
-                          )}
-                          <span class="list-row-label">{entry.name}</span>
-                        </span>
-                      </button>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                        <button
-                          class="btn danger small"
-                          style={{ flex: 1, padding: '4px 8px', fontSize: '10px' }}
-                          onClick={() => void handleRejectModification(entry.name)}
-                        >
-                          Rechazar
-                        </button>
-                        <button
-                          class="btn primary small"
-                          style={{ flex: 1, padding: '4px 8px', fontSize: '10px' }}
-                          onClick={() => void handleApproveModification(entry.name)}
-                        >
-                          Aprobar
-                        </button>
-                      </div>
-                    </div>
+                    <button
+                      key={entry.name}
+                      class="list-row"
+                      onClick={() => void handleOpenEntry(entry)}
+                    >
+                      <span class="list-row-main">
+                        {entry.type === 'directory' ? (
+                          <IconFolder size={16} />
+                        ) : (
+                          <IconFile size={16} />
+                        )}
+                        <span class="list-row-label">{entry.name}</span>
+                      </span>
+                    </button>
                   ))}
                 </div>
               )}
@@ -1523,13 +1465,47 @@ export function App() {
 
       {activeTab === 'agents' && (
         <main class="pane stack">
-          <p class="section-label">GESTIÓN DE AGENTES (MCP)</p>
-          <div class="card">
-            <p class="muted">Configura y gestiona tus servidores de agentes (Ruflo, Nanolize, Decepticon).</p>
-            <button class="btn primary" onClick={() => console.log('MCP Dashboard Placeholder')}>
-              Ver Dashboard de Agentes
-            </button>
-          </div>
+          <p class="section-label">AGENTES CONECTADOS</p>
+          {status !== 'connected' ? (
+            <div class="card">
+              <p class="muted">Conéctate a tu PC para ver los agentes disponibles en el host AHP.</p>
+              <button class="btn primary" onClick={() => setConnSheetOpen(true)}>
+                Configurar conexión
+              </button>
+            </div>
+          ) : agents.length === 0 ? (
+            <div class="card">
+              <p class="muted">El host conectado no reporta agentes activos.</p>
+            </div>
+          ) : (
+            agents.map((agent) => (
+              <div key={agent.provider} class="card">
+                <div class="row-between">
+                  <strong>{agent.displayName}</strong>
+                  <span class="mono muted" style={{ fontSize: '11px' }}>
+                    {providerBadge(agent.provider)}
+                  </span>
+                </div>
+                {agent.description && <p class="muted">{agent.description}</p>}
+                <div class="row-between">
+                  <span class="mono muted" style={{ fontSize: '11.5px' }}>
+                    {agent.models.length} {agent.models.length === 1 ? 'modelo' : 'modelos'}
+                  </span>
+                  <button
+                    class="btn primary"
+                    onClick={() => {
+                      const defaultModel = agent.models[0]?.id ?? '';
+                      setSelectedProvider(agent.provider);
+                      setSelectedModelId(defaultModel);
+                      void handleNewSession(agent.provider, defaultModel);
+                    }}
+                  >
+                    Iniciar chat
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
         </main>
       )}
 
@@ -1813,7 +1789,7 @@ export function App() {
               }}
             >
               <IconPlug size={15} />
-              <span>Conexión ({status === 'connected' ? (authenticated ? 'activa' : 'bloqueado') : 'offline'})</span>
+              <span>Conexión ({status === 'connected' ? 'activa' : 'offline'})</span>
             </button>
           </aside>
         </div>
@@ -1904,18 +1880,6 @@ export function App() {
               Tu clave fija vive en <span class="mono">.vsc-bridge/host-auth.json</span>. Para
               cambiarla ejecuta <span class="mono">npm run host -- --rotate-key</span>.
             </p>
-          </div>
-        </div>
-      )}
-
-      {diffModalOpen && (
-        <div class="backdrop sheet-wrap" onClick={() => setDiffModalOpen(false)}>
-          <div class="sheet" onClick={(e) => e.stopPropagation()}>
-            <strong>Revisión de Cambios</strong>
-            <pre style={{ background: '#222', padding: '10px', fontSize: '12px', color: '#fff', overflow: 'auto' }}>
-              {currentDiff.diff}
-            </pre>
-            <button onClick={() => setDiffModalOpen(false)}>Cerrar</button>
           </div>
         </div>
       )}

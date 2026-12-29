@@ -4,16 +4,11 @@ import { spawn } from 'node:child_process';
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { mkdir, readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import http from 'node:http';
+import net from 'node:net';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-
-// Servidores MCP integrados
-const MCP_SERVERS = {
-  ruflo: { command: 'node', args: ['C:/Users/ADMIN/.agents/tools/ruflo/index.js'] },
-  nanolize: { command: 'python', args: ['C:/Users/ADMIN/.agents/tools/nanolize/nanolize/index.py'] },
-  decepticon: { command: 'python', args: ['C:/Users/ADMIN/.agents/tools/decepticon/index.py'] }
-};
 
 const DEFAULT_ORIGINS = [
   'http://localhost',
@@ -426,53 +421,129 @@ function generateFixedKey() {
   return String(randomInt(0, 100_000_000)).padStart(8, '0');
 }
 
-const failedAttemptsMap = new Map();
-const MAX_ATTEMPTS = 5;
-const BASE_BAN_TIME = 60000; // 1 minuto base
+const DEFAULT_MAX_ATTEMPTS = 5;
+const DEFAULT_BASE_BAN_MS = 60_000; // 1 minuto base
+const DEFAULT_MAX_BAN_MS = 64 * 60_000; // 64 minutos máximo
+const DEFAULT_MAX_TRACKED_IPS = 10_000;
+const MIN_ENV_TOKEN_LENGTH = 16;
 
-function isIpBanned(ip) {
-  const info = failedAttemptsMap.get(ip);
-  if (!info || info.attempts < MAX_ATTEMPTS) return false;
+export function createRateLimiter({
+  maxAttempts = DEFAULT_MAX_ATTEMPTS,
+  baseBanMs = DEFAULT_BASE_BAN_MS,
+  maxBanMs = DEFAULT_MAX_BAN_MS,
+  maxEntries = DEFAULT_MAX_TRACKED_IPS,
+  now = () => Date.now()
+} = {}) {
+  const attemptsMap = new Map();
 
-  // Backoff exponencial: 1min, 2min, 4min, 8min... (máximo 64min)
-  const power = Math.min(info.attempts - MAX_ATTEMPTS, 6);
-  const banDuration = BASE_BAN_TIME * Math.pow(2, power);
-
-  const now = Date.now();
-  if (now - info.lastAttempt > banDuration) {
-    return false;
+  function prune(ts) {
+    const idleLimit = maxBanMs * 2;
+    for (const [ip, info] of attemptsMap) {
+      if (ts - info.lastAttempt >= idleLimit) {
+        attemptsMap.delete(ip);
+      }
+    }
+    while (attemptsMap.size > maxEntries) {
+      const oldestKey = attemptsMap.keys().next().value;
+      if (oldestKey === undefined) break;
+      attemptsMap.delete(oldestKey);
+    }
   }
-  return true;
+
+  function statusFor(info, ts) {
+    if (!info || info.attempts < maxAttempts) {
+      return { banned: false, retryAfterMs: 0, attempts: info?.attempts ?? 0 };
+    }
+    const power = Math.min(info.attempts - maxAttempts, 6);
+    const banDuration = Math.min(baseBanMs * Math.pow(2, power), maxBanMs);
+    const elapsed = ts - info.lastAttempt;
+    if (elapsed >= banDuration) {
+      return { banned: false, retryAfterMs: 0, attempts: info.attempts };
+    }
+    return { banned: true, retryAfterMs: banDuration - elapsed, attempts: info.attempts };
+  }
+
+  return {
+    isBanned(ip) {
+      const ts = now();
+      const info = attemptsMap.get(ip);
+      if (info && ts - info.lastAttempt >= maxBanMs * 2) {
+        attemptsMap.delete(ip);
+        return { banned: false, retryAfterMs: 0, attempts: 0 };
+      }
+      return statusFor(info, ts);
+    },
+    recordFailure(ip) {
+      const ts = now();
+      const prev = attemptsMap.get(ip);
+      const isStale = prev && ts - prev.lastAttempt >= maxBanMs * 2;
+      const info = {
+        attempts: !prev || isStale ? 1 : prev.attempts + 1,
+        lastAttempt: ts
+      };
+      attemptsMap.delete(ip);
+      attemptsMap.set(ip, info);
+      if (attemptsMap.size > maxEntries) prune(ts);
+      return statusFor(info, ts);
+    },
+    clear(ip) {
+      attemptsMap.delete(ip);
+    },
+    size() {
+      return attemptsMap.size;
+    },
+    prune() {
+      prune(now());
+    }
+  };
 }
 
-function recordFailedAttempt(ip) {
-  const info = failedAttemptsMap.get(ip) || { attempts: 0 };
-  info.attempts++;
-  info.lastAttempt = Date.now();
-  failedAttemptsMap.set(ip, info);
-}
-
-function secureCompare(a, b) {
+export function secureCompare(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string') return false;
-  const bufA = Buffer.from(a);
-  const bufB = Buffer.from(b);
-  if (bufA.length !== bufB.length) {
-    // Hacemos una comparación dummy para mantener el tiempo constante
-    timingSafeEqual(bufA, bufA);
-    return false;
+  // Hash both inputs so comparison time reveals neither value nor length.
+  const digestA = createHash('sha256').update(a).digest();
+  const digestB = createHash('sha256').update(b).digest();
+  return timingSafeEqual(digestA, digestB);
+}
+
+function extractPresentedToken(rawUrl, authHeader) {
+  try {
+    const parsed = new URL(rawUrl || '/', 'http://127.0.0.1');
+    if (parsed.searchParams.has('tkn')) {
+      return parsed.searchParams.get('tkn') ?? '';
+    }
+  } catch {
+    return '';
   }
-  return timingSafeEqual(bufA, bufB);
+  const bearer = /^Bearer\s+(.+)$/i.exec(String(authHeader || ''));
+  return bearer ? bearer[1].trim() : '';
 }
 
-function logSecurityEvent(event, ip, token) {
-  const maskedToken = token ? `${token.slice(0, 2)}***${token.slice(-1)}` : 'none';
+function maskToken(token) {
+  if (!token || typeof token !== 'string') return 'none';
+  if (token.length <= 3) return '***';
+  return `${token.slice(0, 2)}***${token.slice(-1)}`;
+}
+
+function logSecurityEvent(event, ip, token, detail = '') {
   const stamp = new Date().toISOString();
-  console.warn(`[SECURITY][${stamp}] ${event} | IP: ${ip} | Token: ${maskedToken}`);
+  const suffix = detail ? ` | ${detail}` : '';
+  console.warn(`[SECURITY][${stamp}] ${event} | IP: ${ip} | Token: ${maskToken(token)}${suffix}`);
 }
 
-export async function loadOrCreateHostAuth({ authFile = DEFAULT_AUTH_FILE, envToken, rotateKey = false } = {}) {
+export async function loadOrCreateHostAuth({
+  authFile = DEFAULT_AUTH_FILE,
+  envToken,
+  rotateKey = false,
+  minEnvTokenLength = MIN_ENV_TOKEN_LENGTH
+} = {}) {
   const cleanEnv = typeof envToken === 'string' ? envToken.trim() : '';
   if (cleanEnv.length > 0) {
+    if (cleanEnv.length < minEnvTokenLength) {
+      throw new Error(
+        `AHP_HOST_TOKEN debe tener al menos ${minEnvTokenLength} caracteres para proteger el acceso remoto.`
+      );
+    }
     return { hostId: 'ENV-CUSTOM', token: cleanEnv, source: 'env', authFile: null };
   }
 
@@ -1561,6 +1632,190 @@ function parseAllowedOrigins(extraRaw) {
   return Array.from(new Set([...DEFAULT_ORIGINS, ...extras]));
 }
 
+function writeRawHttpError(socket, status, reason, body, extraHeaders = {}) {
+  const payload = Buffer.from(body, 'utf8');
+  const headers = [
+    `HTTP/1.1 ${status} ${reason}`,
+    'Content-Type: text/plain; charset=utf-8',
+    `Content-Length: ${payload.length}`,
+    'Connection: close',
+    ...Object.entries(extraHeaders).map(([k, v]) => `${k}: ${v}`),
+    '',
+    ''
+  ].join('\r\n');
+  socket.end(Buffer.concat([Buffer.from(headers, 'utf8'), payload]));
+}
+
+function buildUpgradeRequestHead(req) {
+  const lines = [`${req.method || 'GET'} ${req.url || '/'} HTTP/1.1`];
+  for (let i = 0; i < req.rawHeaders.length; i += 2) {
+    lines.push(`${req.rawHeaders[i]}: ${req.rawHeaders[i + 1]}`);
+  }
+  lines.push('', '');
+  return Buffer.from(lines.join('\r\n'), 'latin1');
+}
+
+function createSecurityGate({
+  hostAddr,
+  port,
+  innerPort,
+  token,
+  origins,
+  rateLimiter,
+  onSecurityEvent
+}) {
+  const allowedOrigins = new Set(origins);
+  const activeSockets = new Set();
+
+  const checkAccess = (req) => {
+    const ip = req.socket?.remoteAddress || 'unknown';
+    const origin = req.headers.origin;
+    if (origin !== undefined && !allowedOrigins.has(origin)) {
+      onSecurityEvent('FOREIGN_ORIGIN', ip, '', `origin=${origin}`);
+      return {
+        ok: false,
+        status: 403,
+        reason: 'Forbidden',
+        body: `@gate/ws-foreign-origin: this host does not answer a web page at ${origin}`,
+        headers: {}
+      };
+    }
+
+    const ban = rateLimiter.isBanned(ip);
+    if (ban.banned) {
+      const retryAfter = Math.max(1, Math.ceil(ban.retryAfterMs / 1000));
+      onSecurityEvent('AUTH_BANNED', ip, '', `retryAfter=${retryAfter}s`);
+      return {
+        ok: false,
+        status: 429,
+        reason: 'Too Many Requests',
+        body: 'Too many failed authentication attempts. Try again later.',
+        headers: { 'Retry-After': String(retryAfter) }
+      };
+    }
+
+    const presented = extractPresentedToken(req.url, req.headers.authorization);
+    if (!presented || !secureCompare(presented, token)) {
+      const next = rateLimiter.recordFailure(ip);
+      onSecurityEvent(
+        next.banned ? 'AUTH_FAIL_BANNED' : 'AUTH_FAIL',
+        ip,
+        presented,
+        `attempts=${next.attempts}`
+      );
+      const challenge = presented
+        ? 'Bearer realm="ahpd", error="invalid_token"'
+        : 'Bearer realm="ahpd"';
+      return {
+        ok: false,
+        status: 401,
+        reason: 'Unauthorized',
+        body: 'A connection token is required',
+        headers: { 'WWW-Authenticate': challenge }
+      };
+    }
+
+    rateLimiter.clear(ip);
+    return { ok: true, ip };
+  };
+
+  const server = http.createServer((req, res) => {
+    const check = checkAccess(req);
+    if (!check.ok) {
+      res.writeHead(check.status, {
+        'Content-Type': 'text/plain; charset=utf-8',
+        ...check.headers
+      });
+      res.end(check.body);
+      return;
+    }
+
+    const proxyReq = http.request(
+      {
+        hostname: '127.0.0.1',
+        port: innerPort,
+        method: req.method,
+        path: req.url,
+        headers: req.headers
+      },
+      (proxyRes) => {
+        res.writeHead(proxyRes.statusCode || 502, proxyRes.headers);
+        proxyRes.pipe(res);
+      }
+    );
+    proxyReq.on('error', () => {
+      if (!res.headersSent) {
+        res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8' });
+      }
+      res.end('Bad Gateway');
+    });
+    req.pipe(proxyReq);
+  });
+
+  server.on('connection', (socket) => {
+    activeSockets.add(socket);
+    socket.on('close', () => activeSockets.delete(socket));
+  });
+
+  server.on('upgrade', (req, socket, head) => {
+    activeSockets.add(socket);
+    socket.on('close', () => activeSockets.delete(socket));
+
+    const check = checkAccess(req);
+    if (!check.ok) {
+      writeRawHttpError(socket, check.status, check.reason, check.body, check.headers);
+      return;
+    }
+
+    const upstream = net.connect(innerPort, '127.0.0.1');
+    activeSockets.add(upstream);
+    const cleanup = () => {
+      activeSockets.delete(upstream);
+      if (!socket.destroyed) socket.destroy();
+      if (!upstream.destroyed) upstream.destroy();
+    };
+    upstream.on('error', cleanup);
+    socket.on('error', cleanup);
+    upstream.on('close', () => {
+      activeSockets.delete(upstream);
+      if (!socket.destroyed) socket.end();
+    });
+    socket.on('close', () => {
+      if (!upstream.destroyed) upstream.end();
+    });
+    upstream.on('connect', () => {
+      upstream.write(buildUpgradeRequestHead(req));
+      if (head && head.length > 0) upstream.write(head);
+      socket.pipe(upstream);
+      upstream.pipe(socket);
+    });
+  });
+
+  return {
+    async listen() {
+      await new Promise((resolve, reject) => {
+        const onErr = (err) => reject(err);
+        server.once('error', onErr);
+        server.listen(port, hostAddr, () => {
+          server.removeListener('error', onErr);
+          resolve();
+        });
+      });
+      const addr = server.address();
+      return typeof addr === 'object' && addr ? addr.port : port;
+    },
+    close() {
+      return new Promise((resolve) => {
+        for (const s of activeSockets) {
+          s.destroy();
+        }
+        activeSockets.clear();
+        server.close(() => resolve());
+      });
+    }
+  };
+}
+
 export async function startLocalHost(options = {}) {
   const port = resolvePort(options.port ?? process.env.AHP_HOST_PORT);
   const hostAddr = String(options.host ?? process.env.AHP_HOST_BIND ?? '127.0.0.1').trim() || '127.0.0.1';
@@ -1571,6 +1826,8 @@ export async function startLocalHost(options = {}) {
   });
   const workspaceDir = options.workspaceDir ?? process.cwd();
   const origins = options.origins ?? parseAllowedOrigins(process.env.AHP_ALLOWED_ORIGINS);
+  const rateLimiter = options.rateLimiter ?? createRateLimiter(options.rateLimit);
+  const onSecurityEvent = options.onSecurityEvent ?? logSecurityEvent;
 
   const agents = await createAgents(options, workspaceDir);
   const enableTerminals = options.enableTerminals ?? true;
@@ -1615,15 +1872,33 @@ export async function startLocalHost(options = {}) {
 
   const listener = await listen(
     {
-      port,
-      host: hostAddr,
+      port: 0,
+      host: '127.0.0.1',
       token: auth.token,
       origins
     },
     (peer, principal, root, opened) => host.accept(peer, principal, root, opened)
   );
 
-  const actualPort = listener.port ?? port;
+  const gate = createSecurityGate({
+    hostAddr,
+    port,
+    innerPort: listener.port,
+    token: auth.token,
+    origins,
+    rateLimiter,
+    onSecurityEvent
+  });
+
+  let actualPort;
+  try {
+    actualPort = await gate.listen();
+  } catch (err) {
+    await listener.close();
+    await host.close();
+    throw err;
+  }
+
   const connectHost = hostAddr === '0.0.0.0' || hostAddr === '::' ? '127.0.0.1' : hostAddr;
   const wsUrl = `ws://${connectHost}:${actualPort}`;
   return {
@@ -1637,6 +1912,7 @@ export async function startLocalHost(options = {}) {
     provider: agents[0].provider,
     wsUrl,
     async close() {
+      await gate.close();
       await listener.close();
       await host.close();
     }
@@ -1654,8 +1930,17 @@ if (isDirectRun) {
     `AHP local host listo en ${running.wsUrl} (bind ${running.host}${isLoopback ? ', solo loopback' : ', RED LOCAL — ws:// sin cifrado TLS'})`
   );
   console.log(`ID de equipo: ${running.hostId}`);
-  console.log(`Clave fija (${running.authSource}): ${running.token}`);
-  console.log(`(Para regenerarla en cualquier momento: npm run host -- --rotate-key)`);
+  if (running.authSource === 'env') {
+    console.log('Clave de acceso: definida mediante AHP_HOST_TOKEN (no se muestra en logs).');
+  } else {
+    console.log(`Clave fija (${running.authSource}): ${running.token}`);
+    console.log('(Para regenerarla en cualquier momento: npm run host -- --rotate-key)');
+    if (!isLoopback) {
+      console.warn(
+        '[SECURITY] Host expuesto fuera de loopback con clave de 8 dígitos. Usa LAN solo en red de confianza; para túneles públicos define AHP_HOST_TOKEN (>=16 caracteres, ideal 32+ bytes).'
+      );
+    }
+  }
   console.log(`Workspace servido: ${process.cwd()}`);
   console.log(`Proveedores activos: ${running.providers.join(', ')}`);
 

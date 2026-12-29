@@ -54,12 +54,9 @@
 
 | Problema | Estado / Solución temporal |
 | :--- | :--- |
-| **`npm run package:vsix` falla** (`require is not defined`) | `scripts/package-vsix.mjs` usa sintaxis CommonJS en un proyecto ESM y pide `zip-a`. Usa **`.\scripts\pack-extension.ps1 -Install -Force`** en Windows. |
-| **`npm run typecheck` falla en `src/app.tsx`** (`Cannot find name 'StateAction'`) | Hay una edición experimental sin terminar (`handleApproveModification` / `handleRejectModification`) en el working tree local. No afecta a `npm test`, `npm run test:e2e` ni `npm run check:android`. |
 | **`npx cap sync android` da `EPERM` en Windows** | Ocurre por bloqueo de archivos de Windows en `android/capacitor-cordova-android-plugins/src`. Reiniciar o cerrar procesos resuelve el bloqueo; no afecta al build en GitHub Actions (Linux). |
-| **Varios workflows en `.github/workflows/`** | Usa únicamente **`ci.yml`**. `android.yml` y `build-apk.yml` usan JDK 11 (insuficiente para Capacitor 8) y `Build_apk.yml` tiene errores de formato YAML y texto suelto al final. |
-| **`git` muestra `temp_file.txt`** | Archivo temporal con codificación rota; puede ignorarse o eliminarse tras confirmar que no lo necesitas. |
 | **`Error: EADDRINUSE 127.0.0.1:8765` o `5173`** | Ya hay un host o Vite ejecutándose (por ejemplo iniciado automáticamente por la extensión). Usa **`VSC Mobile: ON` → `Reiniciar todo`** o cierra el proceso previo. |
+| **`Error 429 Too Many Requests` al conectar** | Hubo 5 intentos fallidos seguidos desde tu IP; espera el tiempo indicado en `Retry-After` (1 min base con backoff exponencial) y verifica la clave actual. |
 
 ---
 

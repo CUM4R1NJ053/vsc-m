@@ -10,7 +10,7 @@ export default defineConfig({
     emptyOutDir: true
   },
   server: {
-    host: true, // Escucha en 0.0.0.0 (todas las interfaces de red) para LAN
+    host: '127.0.0.1',
     port: 5173
   }
 });

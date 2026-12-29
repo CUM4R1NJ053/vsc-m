@@ -7,11 +7,10 @@ const config: CapacitorConfig = {
   appName: 'VSC Mobile AHP',
   webDir: 'dist',
   server: {
-    // Debug loopback builds use http so ws://127.0.0.1 (adb reverse) is not blocked as mixed content.
-    // Release builds default to https and must connect over wss://.
+    // Debug loopback builds use http so ws://127.0.0.1 (adb reverse) and private LAN ws:// are not blocked as mixed content.
+    // Release builds default to https with cleartext disabled and must connect over wss://.
     androidScheme: isDevBuild ? 'http' : 'https',
-    url: isDevBuild ? 'http://localhost:5173' : undefined,
-    cleartext: true
+    cleartext: isDevBuild
   },
   android: {
     minWebViewVersion: 77

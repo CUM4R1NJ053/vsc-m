@@ -128,11 +128,17 @@ describe('queue', () => {
 });
 
 describe('client helpers', () => {
-  it('validates WS URL scheme, blocks remote cleartext ws://, and strips ?tkn=', () => {
-    expect(() => buildWsUrl('http://127.0.0.1:8765', '')).toThrow();
+  it('validates WS URL scheme, normalizes https/http, blocks remote cleartext ws://, and strips ?tkn=', () => {
+    expect(() => buildWsUrl('ftp://127.0.0.1:8765', '')).toThrow();
+    expect(() => buildWsUrl('http://example.com:8765', 'secret')).toThrow();
     expect(() => buildWsUrl('ws://example.com:8765', 'secret')).toThrow();
     expect(() => buildWsUrl('ws://172.32.0.1:8765', 'secret')).toThrow();
 
+    expect(buildWsUrl('https://abc-8765.use.devtunnels.ms/', 'secret')).toBe(
+      'wss://abc-8765.use.devtunnels.ms/?tkn=secret'
+    );
+    expect(buildWsUrl('http://127.0.0.1:8765', 'abc')).toBe('ws://127.0.0.1:8765/?tkn=abc');
+    expect(buildWsUrl('wss://example.com/ahp///', 'secret')).toBe('wss://example.com/ahp?tkn=secret');
     expect(buildWsUrl('wss://example.com:8765', 'secret')).toBe('wss://example.com:8765/?tkn=secret');
     expect(buildWsUrl('ws://127.0.0.1:8765', 'abc')).toBe('ws://127.0.0.1:8765/?tkn=abc');
     expect(buildWsUrl('ws://172.16.125.139:8765', '12345678')).toBe('ws://172.16.125.139:8765/?tkn=12345678');
@@ -142,6 +148,10 @@ describe('client helpers', () => {
     const split = splitWsUrlToken('ws://127.0.0.1:8765/?tkn=secret123&foo=bar');
     expect(split.extractedToken).toBe('secret123');
     expect(split.baseUrl).toBe('ws://127.0.0.1:8765/?foo=bar');
+
+    const splitSlash = splitWsUrlToken('wss://example.com/sub/?foo=1&tkn=abc/');
+    expect(splitSlash.extractedToken).toBe('abc/');
+    expect(splitSlash.baseUrl).toBe('wss://example.com/sub?foo=1');
   });
 
   it('extracts markdown and chat/error part text via chatReducer', () => {
