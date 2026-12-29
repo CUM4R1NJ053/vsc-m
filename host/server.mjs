@@ -8,6 +8,13 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+// Servidores MCP integrados
+const MCP_SERVERS = {
+  ruflo: { command: 'node', args: ['C:/Users/ADMIN/.agents/tools/ruflo/index.js'] },
+  nanolize: { command: 'python', args: ['C:/Users/ADMIN/.agents/tools/nanolize/nanolize/index.py'] },
+  decepticon: { command: 'python', args: ['C:/Users/ADMIN/.agents/tools/decepticon/index.py'] }
+};
+
 const DEFAULT_ORIGINS = [
   'http://localhost',
   'http://127.0.0.1',

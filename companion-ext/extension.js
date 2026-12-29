@@ -30,7 +30,7 @@ let activeToken = '';
 let activePort = 0;
 
 // Telegram bot state
-let telegramChatId = '';
+// (WIP: removed for cleanup)
 
 // Managed child processes
 let hostProc = null;
@@ -1874,12 +1874,6 @@ function activate(context) {
       }
     }),
     vscode.commands.registerCommand('vscMobileBridge.status', showStatusAndCopyKey),
-    vscode.commands.registerCommand('vscMobileBridge.telegramStatus', telegramStatus),
-    vscode.commands.registerCommand('vscMobileBridge.telegramStart', telegramStart),
-    vscode.commands.registerCommand('vscMobileBridge.telegramStop', telegramStop),
-    vscode.commands.registerCommand('vscMobileBridge.telegramRestart', telegramRestart),
-    vscode.commands.registerCommand('vscMobileBridge.telegramModels', telegramModels),
-    vscode.commands.registerCommand('vscMobileBridge.telegramChat', telegramChat),
     vscode.workspace.onDidChangeWorkspaceFolders(() => {
       removeBridgeFile();
       if (activePort && getWorkspacePath()) {

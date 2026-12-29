@@ -37,6 +37,7 @@ import {
 } from './client.js';
 import {
   IconActivity,
+  IconAgent,
   IconArrowUp,
   IconChat,
   IconChevronDown,
@@ -66,7 +67,7 @@ import {
 import { AppServices } from './services.js';
 
 type ConnStatus = 'disconnected' | 'connecting' | 'connected' | 'error';
-type ActiveTab = 'chat' | 'files' | 'terminal' | 'activity';
+type ActiveTab = 'chat' | 'files' | 'terminal' | 'activity' | 'agents';
 
 const DEFAULT_WS_URL = 'ws://127.0.0.1:8765';
 const LAST_URL_KEY = 'vsc-mobile-ahp.last-url.v1';
@@ -1520,6 +1521,18 @@ export function App() {
         </main>
       )}
 
+      {activeTab === 'agents' && (
+        <main class="pane stack">
+          <p class="section-label">GESTIÓN DE AGENTES (MCP)</p>
+          <div class="card">
+            <p class="muted">Configura y gestiona tus servidores de agentes (Ruflo, Nanolize, Decepticon).</p>
+            <button class="btn primary" onClick={() => console.log('MCP Dashboard Placeholder')}>
+              Ver Dashboard de Agentes
+            </button>
+          </div>
+        </main>
+      )}
+
       {activeTab === 'activity' && (
         <main class="pane stack">
           <p class="section-label">ESTADO DEL EQUIPO</p>
@@ -1737,6 +1750,13 @@ export function App() {
           <IconActivity size={19} />
           <span>Actividad</span>
           {queue.length > 0 && <span class="tab-badge">{queue.length}</span>}
+        </button>
+        <button
+          class={`tab-btn ${activeTab === 'agents' ? 'active' : ''}`}
+          onClick={() => setActiveTab('agents')}
+        >
+          <IconAgent size={19} />
+          <span>Agentes</span>
         </button>
       </nav>
 
