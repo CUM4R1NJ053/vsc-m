@@ -136,3 +136,20 @@ export function IconTerminal({ size }: IconProps) {
     </svg>
   );
 }
+
+export function IconAgent({ size }: IconProps) {
+  return (
+    <svg {...base(size)}>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M12 2v2" />
+      <path d="M12 20v2" />
+      <path d="M2 12h2" />
+      <path d="M20 12h2" />
+      <path d="M5 5l2 2" />
+      <path d="M17 17l2 2" />
+      <path d="M5 19l2-2" />
+      <path d="M17 5l2-2" />
+    </svg>
+  );
+}
+
