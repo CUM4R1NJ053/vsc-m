@@ -1,6 +1,6 @@
 # VSC Mobile Bridge (Extensión de VS Code)
 
-Extensión local (`local.vsc-mobile-bridge` **`v0.3.6`**) que conecta **VS Code (`>= 1.90.0`)** con **VSC Mobile** en Android (`10–16+`), sin modificar ni obligar a actualizar VS Code (probada en **`1.108.2`** sobre Windows 10 LTSB).
+Extensión local (`local.vsc-mobile-bridge` **`v0.4.0`**) que conecta **VS Code (`>= 1.90.0`)** con **VSC Mobile** en Android (`10–16+`), sin modificar ni obligar a actualizar VS Code (probada en **`1.108.2`** sobre Windows 10 LTSB).
 
 ---
 
@@ -39,11 +39,11 @@ Extensión local (`local.vsc-mobile-bridge` **`v0.3.6`**) que conecta **VS Code 
 
 ## Instalación (desde la raíz de `vsc-m`)
 
-**Multiplataforma (Node 22+, genera `dist/vsc-mobile-bridge-0.3.6.vsix`):**
+**Multiplataforma (Node 22+, genera `dist/vsc-mobile-bridge-0.4.0.vsix`):**
 
 ```bash
 npm run package:vsix
-code --install-extension "dist/vsc-mobile-bridge-0.3.6.vsix" --force
+code --install-extension "dist/vsc-mobile-bridge-0.4.0.vsix" --force
 ```
 
 **Windows (PowerShell, empaqueta e instala en un solo comando):**
@@ -52,7 +52,7 @@ code --install-extension "dist/vsc-mobile-bridge-0.3.6.vsix" --force
 .\scripts\pack-extension.ps1 -Install -Force
 ```
 
-El script PowerShell genera `%TEMP%\vsc-mobile-bridge-0.3.6.vsix` (lee la versión automáticamente desde `package.json`). Ambos empaquetadores incluyen `README.md` y `LICENSE.txt`.
+El script PowerShell genera `%TEMP%\vsc-mobile-bridge-0.4.0.vsix` (lee la versión automáticamente desde `package.json`). Ambos empaquetadores incluyen `README.md` y `LICENSE.txt`.
 
 Después de instalar, recarga VS Code una vez: **`Ctrl+Shift+P` → `Developer: Reload Window`**.
 
@@ -93,7 +93,7 @@ Además, el menú de la barra inferior incluye acciones para **Rotar clave fija*
 ## Archivos
 
 - `extension.js`: lógica de la extensión, servidor loopback, traducciones ES/EN y gestión de procesos.
-- `package.json`: manifiesto (`local.vsc-mobile-bridge` `0.3.6`), comandos y ajustes.
+- `package.json`: manifiesto (`local.vsc-mobile-bridge` `0.4.0`), comandos y ajustes.
 - `README.md`: este documento.
 
 Para la guía completa de la app móvil, conexión sin USB y arquitectura general, consulta el [README principal](../README.md).

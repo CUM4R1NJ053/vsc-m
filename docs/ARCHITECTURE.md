@@ -11,7 +11,7 @@ flowchart LR
     M["Teléfono Android 10–16+\n(Preact + Vite + TS + Capacitor 8.7.1)"]
     W["WebSocket JSON-RPC\nws://127.0.0.1:8765 (USB)\no wss:// (Tailscale/remoto)"]
     H["host/server.mjs\nNode 22 + @ahpd/sdk@0.17.1"]
-    E["companion-ext/\nlocal.vsc-mobile-bridge v0.3.6\n(127.0.0.1 + Bearer token)"]
+    E["companion-ext/\nlocal.vsc-mobile-bridge v0.4.0\n(127.0.0.1 + Bearer token)"]
     V["VS Code 1.90–1.128.x\n(Chat + modelos + terminal)"]
     Q["hermes.agente-vsc\n(cola opcional)"]
     F["FreeLLMAPI local\n(/v1/chat/completions)"]
@@ -34,11 +34,11 @@ flowchart LR
 - **`src/main.tsx`:** verifica soporte mínimo del WebView (`WebSocket`, `localStorage`) para Android 10 (Chromium `77+`).
 - **`src/app.tsx`:** interfaz de 5 pestañas (**Chat**, **Archivos**, **Terminal**, **Actividad**, **Agentes**), dock inline en **Chat** (aprobación de comandos, barra de progreso activa y hoja **`Cambios (N)`** sin cambiar de pestaña), drawer de conversaciones, selector buscable de modelos/agentes y etiquetas de sincronización.
 - **`src/perf.ts`:** modo de rendimiento adaptativo (`Auto | Ligero | Completo`), detectando equipos gama baja (`deviceMemory <= 4`, `hardwareConcurrency <= 4`, `saveData`, `prefers-reduced-motion`) para ajustar intervalo de sondeo, ventana de turnos DOM, expansión de pasos y animaciones.
-- **`src/client.ts`:** cliente AHP sobre `WebSocketTransport`, validación `ws://` loopback/LAN privada vs `wss://`, normalización `https://`→`wss://` y `http://`→`ws://`, limpieza de `?tkn=`, cambio de modelo (`chat/configChanged`), helpers REST (`/api/diffs/{approve,reject}`, `/api/chat/new`, `/api/approvals/*`, `/api/tasks/*`, `/api/alerts/*`), terminal (`extractTerminalText`, `extractTerminalCwd`, truncado `60 KB`) y badge `VSC-V1.0.0 (<vscodeVersion>)`.
+- **`src/client.ts`:** cliente AHP sobre `WebSocketTransport`, validación `ws://` loopback/LAN privada vs `wss://`, normalización `https://`→`wss://` y `http://`→`ws://`, limpieza de `?tkn=`, cambio de modelo (`chat/configChanged`), helpers REST (`/api/diffs/{approve,reject}`, `/api/chat/new`, `/api/approvals/*`, `/api/tasks/*`, `/api/alerts/*`), terminal (`extractTerminalText`, `extractTerminalCwd`, truncado `60 KB`) y badge dinámico `VSC v0.4.0 (<vscodeVersion>)` vía `__APP_VERSION__`.
 - **`src/queue.ts`:** cola offline persistida en `localStorage` (`PENDIENTE`, `ENVIANDO`, `ESTADO_DESCONOCIDO`), sin auto-envío al reconectar y con fallback de IDs cuando `crypto.randomUUID` no existe (Android 10).
 - **`src/i18n.ts`:** diccionarios `es`/`en` sin dependencias externas, detección automática de idioma (`localStorage` + `navigator.language`), selector `ES | EN` y traducción de etiquetas del host (`localizeHostText`).
-- **`src/icons.tsx` / `src/styles.css`:** iconos SVG minimalistas, hoja de estilos oscura con `env(safe-area-inset-*)`, fallback `vh`/`dvh`, soporte `data-perf="lite"` y renderizado Markdown (negrita, itálica, código, citas, listas, encabezados, `---` y tablas).
-- **`src/queue.test.ts` + `src/i18n.test.ts` + `src/perf.test.ts` + `host/security.test.mjs` + `host/remote-control.test.mjs`:** suite Vitest (`31/31` tests, `vitest.config.ts`).
+- **`src/icons.tsx` / `src/styles.css` / `src/markdown.ts`:** iconos SVG minimalistas, hoja de estilos oscura con `env(safe-area-inset-*)`, fallback `vh`/`dvh`, soporte `data-perf="lite"` y renderizado Markdown completo (enlaces `http/https` clicables, negrita, itálica, código, citas, viñetas `-`/`*`/`•`, listas numeradas, encabezados, `---` y tablas).
+- **`src/queue.test.ts` + `src/i18n.test.ts` + `src/perf.test.ts` + `src/markdown.test.ts` + `host/security.test.mjs` + `host/remote-control.test.mjs`:** suite Vitest (`35/35` tests, `vitest.config.ts`).
 
 ### 2. Host AHP en PC (`host/`)
 - **`host/server.mjs`:** servidor AHP independiente en Node 22 (`@ahpd/sdk@0.17.1`) ligado por defecto a `127.0.0.1:8765` (o `0.0.0.0` con opt-in LAN):
@@ -55,7 +55,7 @@ flowchart LR
 - **`host/e2e-smoke.mjs`:** prueba end-to-end real por WebSocket usando carpetas temporales y mocks HTTP (auth fija/rotación, `401/403`, bloqueo `.env`, streaming/cancelación, cola `agente-vsc`, historial multi-turno, terminal con `cwd`, sync 2 vías de chat/modelo/terminal y manejo de `HTTP 500`).
 
 ### 3. Extensión puente de VS Code (`companion-ext/`)
-- **`companion-ext/package.json` (`0.3.6`):** registra comandos `vscMobileBridge.{menu,start,stop,restart,mirrorTerminal,status,toggleLanguage}` y ajustes `autoStart` / `allowLan` / `projectPath` / `language`.
+- **`companion-ext/package.json` (`0.4.0`):** registra comandos `vscMobileBridge.{menu,start,stop,restart,mirrorTerminal,status,toggleLanguage}` y ajustes `autoStart` / `allowLan` / `projectPath` / `language`.
 - **`companion-ext/extension.js`:**
   - Ciclo de vida 1-click desde la barra inferior (`VSC Mobile: ON / PARCIAL / OFF`).
   - Lanza y detiene `host/server.mjs`, `vite`, `adb nodaemon server` + `adb reverse` (`5173` y `8765`) y `devtunnel` (exigiendo `AHP_HOST_TOKEN >= 16` caracteres y sesión iniciada).
@@ -78,7 +78,7 @@ flowchart LR
 vsc-m/
 ├── src/                      # App móvil Preact + TypeScript, notificaciones locales y tests
 ├── host/                     # Host AHP (server.mjs), control remoto (remote-control.mjs), seguridad y E2E
-├── companion-ext/            # Extensión puente y control 1-click de VS Code (v0.3.6)
+├── companion-ext/            # Extensión puente y control 1-click de VS Code (v0.4.0)
 ├── android/                  # Proyecto Android generado por Capacitor 8.7.1
 ├── scripts/                  # check-android-sdk.mjs, pack-extension.ps1, package-vsix.mjs, setup.mjs
 ├── templates/                # Plantilla copilot-instructions.md

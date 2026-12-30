@@ -5,6 +5,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-30
+
+> First **unified-version signed release** (`package.json`, `companion-ext/package.json`, `android/app/build.gradle` `versionName`, and UI badge all aligned to `0.4.0`; Android `versionCode 2`).
+> Signing certificate SHA-256 fingerprint: `2B:8B:25:24:54:FD:AE:56:99:4B:D5:BF:C7:BB:86:3A:37:F4:44:D3:A5:2F:CC:F1:33:11:D8:10:8A:30:FD:EF`
+
+### Changed
+- **Unified versioning (`0.4.0`):** aligned `package.json`, `companion-ext/package.json`, `companion-ext/extension.js` fallback, `android/app/build.gradle` (`versionName "0.4.0"`, `versionCode 2`), Vite `__APP_VERSION__` define, `index.html`, and the mobile top-bar badge (`VSC v0.4.0 (<vscodeVersion>)`).
+- **Automated version gate:** added `scripts/check-versions.mjs` (`npm run check:versions`) and wired it into `.github/workflows/ci.yml` and `.github/workflows/release.yml` so components cannot drift again.
+- **Markdown rendering polish (`src/markdown.ts` + `src/markdown.test.ts`):** clickable `[label](url)` links (strictly `http://` / `https://`, blocking `javascript:` / `data:` / `file:`), support for `* `, `- `, `• `, and numbered (`1. `) list items, and single-pass inline tokenization so code spans never swallow links or formatting.
+
 ### Fixed
 - **Premature empty turn completion on VS Code `1.108`:** VS Code `1.108` serializes in-flight requests (`Pending=0` / `NeedsInput=4`) to `chatSessions/*.json` as `{ value: 2, completedAt: Date.now() }` without `result.timings`. `extractVsCodeRequest()` now ignores `value: 2` as finished/cancelled during live tracking unless a final `result.timings` or `result.errorDetails` is present (while still finalizing historical `value: 2` entries on initial load).
 - **Inline file references in VS Code replies:** `extractVsCodeRequest()` now preserves `kind: "inlineReference"` parts as inline code (e.g. `` `tsconfig.json` ``, `` `package.json` ``) instead of leaving blank `(, , )` gaps.

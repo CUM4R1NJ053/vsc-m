@@ -52,6 +52,7 @@ import {
   type HostAlertItem,
   type TaskPlanItem
 } from './client.js';
+import { parseListItem, tokenizeInline } from './markdown.js';
 import {
   getPerfProfile,
   parsePerfMode,
@@ -153,18 +154,25 @@ function readSavedModel(): { provider: string; modelId: string } {
 }
 
 function renderInline(line: string, keyPrefix: string) {
-  const parts = line.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`|\*(?!\s)[^*\n]+?(?<!\s)\*)/g);
-  return parts.map((part, idx) => {
-    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
-      return <strong key={`${keyPrefix}-${idx}`}>{part.slice(2, -2)}</strong>;
+  return tokenizeInline(line).map((tok, idx) => {
+    const key = `${keyPrefix}-${idx}`;
+    if (tok.kind === 'strong') return <strong key={key}>{tok.text}</strong>;
+    if (tok.kind === 'code') return <code key={key}>{tok.text}</code>;
+    if (tok.kind === 'em') return <em key={key}>{tok.text}</em>;
+    if (tok.kind === 'link') {
+      return (
+        <a
+          key={key}
+          class="md-link"
+          href={tok.href}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {tok.label}
+        </a>
+      );
     }
-    if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
-      return <code key={`${keyPrefix}-${idx}`}>{part.slice(1, -1)}</code>;
-    }
-    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
-      return <em key={`${keyPrefix}-${idx}`}>{part.slice(1, -1)}</em>;
-    }
-    return part;
+    return tok.text;
   });
 }
 
@@ -259,10 +267,11 @@ function RichText({ text }: { text: string }) {
             );
             continue;
           }
-          if (trimmed.startsWith('- ')) {
+          const listItem = parseListItem(trimmed);
+          if (listItem) {
             nodes.push(
               <div key={`li-${sIdx}-${lIdx}`} class="md-li">
-                · {renderInline(trimmed.slice(2), `li-${sIdx}-${lIdx}`)}
+                {listItem.marker} {renderInline(listItem.content, `li-${sIdx}-${lIdx}`)}
               </div>
             );
             continue;
@@ -732,7 +741,7 @@ export function App() {
       }
 
       setStatus('connected');
-      setConnInfo(formatVscVersionLabel(conn.vscodeVersion, conn.protocolVersion));
+      setConnInfo(formatVscVersionLabel(conn.vscodeVersion));
       setConnSheetOpen(false);
 
       void (async () => {

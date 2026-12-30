@@ -347,6 +347,13 @@ select {
   margin-bottom: 4px;
 }
 
+.agent-body .md-link {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  word-break: break-word;
+}
+
 .streaming-bar {
   display: inline-flex;
   align-items: center;

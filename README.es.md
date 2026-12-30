@@ -36,7 +36,7 @@ Sin cuentas en la nube, sin telemetría y sin obligarte a actualizar VS Code. Fu
 <p align="center">
   <img src="docs/assets/screenshot-vscode-ext.png" alt="VSC Mobile ON en la barra inferior de VS Code (clave oculta)" width="420" />
   <br />
-  <sub>Barra inferior de VS Code (<code>v0.3.5</code>): clave oculta fuera del panel</sub>
+  <sub>Barra inferior de VS Code (<code>v0.4.0</code>): clave oculta fuera del panel</sub>
 </p>
 
 ---
@@ -50,7 +50,7 @@ flowchart LR
     Phone["App Android (Capacitor + Preact)\no Chrome móvil (puerto 5173)"]
     Transport["USB (adb reverse) / LAN privada (debug)\no Microsoft Dev Tunnel / Tailscale (wss://)"]
     Host["Host Node.js (host/server.mjs)\nCompuerta de seguridad + Puerto 8765"]
-    Ext["Extensión VS Code\ncompanion-ext (v0.3.6, 127.0.0.1)"]
+    Ext["Extensión VS Code\ncompanion-ext (v0.4.0, 127.0.0.1)"]
     VSC["VS Code escritorio (>= 1.90)\nChat, modelos y terminal"]
     Alerts["Alertas locales opcionales\no push ntfy (https://)"]
 
@@ -87,9 +87,9 @@ Ver [SECURITY.md](SECURITY.md) (inglés) · [docs/SECURITY.md](docs/SECURITY.md)
 
 ### Opción A: GitHub Releases (precompilado)
 
-Descarga el pre-release firmado ([**`v0.1.0-beta.4`**](https://github.com/CUM4R1NJ053/vsc-m/releases/tag/v0.1.0-beta.4)) o revisa todos los [**Releases**](https://github.com/CUM4R1NJ053/vsc-m/releases):
+Descarga el release firmado ([**`v0.4.0`**](https://github.com/CUM4R1NJ053/vsc-m/releases/tag/v0.4.0)) o revisa todos los [**Releases**](https://github.com/CUM4R1NJ053/vsc-m/releases):
 - `vsc-mobile-release.apk` *(APK firmado; si vienes de un APK debug anterior, desinstálalo una sola vez antes de instalar este)*
-- `vsc-mobile-bridge-0.3.6.vsix` (instalar con `code --install-extension vsc-mobile-bridge-0.3.6.vsix --force`)
+- `vsc-mobile-bridge-0.4.0.vsix` (instalar con `code --install-extension vsc-mobile-bridge-0.4.0.vsix --force`)
 - `SHA256SUMS.txt` (verifica los checksums antes de instalar)
 
 Huella SHA-256 del certificado de firma: `2B:8B:25:24:54:FD:AE:56:99:4B:D5:BF:C7:BB:86:3A:37:F4:44:D3:A5:2F:CC:F1:33:11:D8:10:8A:30:FD:EF`
@@ -105,11 +105,11 @@ Recarga VS Code (`Ctrl+Shift+P` → `Developer: Reload Window`), haz click en `V
    npm install
    ```
 
-2. **Empaqueta e instala la extensión de VS Code (`v0.3.6`):**
+2. **Empaqueta e instala la extensión de VS Code (`v0.4.0`):**
    - **Multiplataforma (Windows, macOS, Linux, Node 22+):**
      ```bash
      node scripts/package-vsix.mjs
-     code --install-extension "dist/vsc-mobile-bridge-0.3.6.vsix" --force
+     code --install-extension "dist/vsc-mobile-bridge-0.4.0.vsix" --force
      ```
    - **Windows PowerShell (empaqueta e instala en un solo comando):**
      ```powershell
@@ -150,7 +150,7 @@ Recarga VS Code (`Ctrl+Shift+P` → `Developer: Reload Window`), haz click en `V
 
 ## Estado del proyecto
 
-- ✅ **Listo y probado:** chat sincronizado de VS Code (sesión fijada + `/chat/new`) y selector de modelos, **dock de acciones dentro del Chat** (aprobar/rechazar comandos, barra de progreso activa y hoja **`Cambios (N)`** sin cambiar de pestaña), visor de diffs reales de Git (`64 KB`, bloqueo de secretos, `+N`/`-N` exacto, aprobar con `git add` y revertir en 2 toques), pasos del agente limpios y deduplicados (`fs.watch`), modo adaptativo `Auto | Ligero | Completo`, cambio de idioma `ES | EN` (app + extensión `v0.3.5`, clave oculta en la barra inferior), **APK release firmado** (`v0.1.0-beta.3`), terminal enlazada 2 vías, cola offline (sin auto-envío), anti-fuerza bruta (`429`), notificaciones locales Android (`@capacitor/local-notifications@8.3.2`) + push opcional `ntfy`, tablas/itálica/separadores Markdown, empaquetador `.vsix` multiplataforma, `31/31` tests Vitest + E2E.
+- ✅ **Listo y probado:** versión unificada **`v0.4.0`** (app, host, Android `versionCode 2` y extensión validados por `check:versions`), chat sincronizado de VS Code (sesión fijada + orden por fecha real + `/chat/new`) y selector de modelos, **dock de acciones dentro del Chat** (aprobar/rechazar comandos, barra de progreso activa y hoja **`Cambios (N)`** sin cambiar de pestaña), visor de diffs reales de Git (`64 KB`, bloqueo de secretos, `+N`/`-N` exacto, aprobar con `git add` y revertir en 2 toques), pasos en vivo por WebSocket (`chat/activityChanged` + `chat/backgroundWorkSet`), modo adaptativo `Auto | Ligero | Completo`, cambio de idioma `ES | EN` (clave oculta en la barra inferior), **APK release firmado**, terminal enlazada 2 vías, cola offline (sin auto-envío), anti-fuerza bruta (`429`), notificaciones locales Android (`@capacitor/local-notifications@8.3.2`) + push opcional `ntfy`, Markdown completo (enlaces seguros clicables, viñetas/listas numeradas, tablas, itálica y separadores), empaquetador `.vsix` multiplataforma, `35/35` tests Vitest + E2E.
 - 🟡 **En desarrollo:** push Firebase (`google-services.json` no configurado), matriz ampliada de dispositivos (probado en Android 13).
 - 🔴 **Por hacer:** bóveda de credenciales con `AndroidKeyStore` + `BiometricPrompt` (permiso reservado, aún sin usar), UI de emparejamiento por QR (`qrcode`/`jsqr` ya instalados), script instalador `.sh` para macOS/Linux.
 
@@ -162,7 +162,7 @@ Recarga VS Code (`Ctrl+Shift+P` → `Developer: Reload Window`), haz click en `V
 | :--- | :--- |
 | `src/` | App móvil Preact + TypeScript, cliente AHP, cola offline, alertas locales y tests unitarios |
 | `host/` | Servidor AHP en Node.js (`server.mjs`), API de control remoto (`remote-control.mjs`), tests de seguridad y E2E |
-| `companion-ext/` | Extensión de VS Code (`local.vsc-mobile-bridge` `v0.3.6`) para control 1-click y puente loopback |
+| `companion-ext/` | Extensión de VS Code (`local.vsc-mobile-bridge` `v0.4.0`) para control 1-click y puente loopback |
 | `android/` | Proyecto Android Capacitor `8.7.1` (`minSdk=29`, `targetSdk=36`, config de red loopback en release) |
 | `scripts/` | Empaquetador `.vsix` multiplataforma (`package-vsix.mjs`), instalador PowerShell, validador SDK y setup |
 | `docs/` | Guías (`INSTALLATION`, `CONNECTIONS`, `ARCHITECTURE`, `SECURITY`, `TROUBLESHOOTING`, `ROADMAP`) y capturas |

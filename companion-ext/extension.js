@@ -11,9 +11,9 @@ const { spawn } = require('node:child_process');
 
 const EXT_VERSION = (() => {
   try {
-    return JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version || '0.3.6';
+    return JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version || '0.4.0';
   } catch {
-    return '0.3.6';
+    return '0.4.0';
   }
 })();
 const HOST_PORT = 8765;

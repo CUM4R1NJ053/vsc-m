@@ -25,7 +25,7 @@ Esta guía separa tres caminos claros: **descarga rápida**, **instalación avan
 
 ## 1. Descarga rápida (usuarios finales)
 
-> **Estado actual:** existe el pre-release firmado [**`v0.1.0-beta.4`**](https://github.com/CUM4R1NJ053/vsc-m/releases/tag/v0.1.0-beta.4) con `vsc-mobile-release.apk` y `vsc-mobile-bridge-0.3.6.vsix` (si vienes del APK debug anterior, desinstálalo una sola vez antes de instalar el firmado).
+> **Estado actual:** existe el release firmado [**`v0.4.0`**](https://github.com/CUM4R1NJ053/vsc-m/releases/tag/v0.4.0) con `vsc-mobile-release.apk` (`versionCode 2`) y `vsc-mobile-bridge-0.4.0.vsix` (si vienes de un APK debug anterior, desinstálalo una sola vez antes de instalar el firmado).
 
 Si prefieres descargar un artefacto recién compilado desde GitHub Actions:
 
@@ -49,7 +49,7 @@ cd vsc-m
 npm install
 ```
 
-### Paso 2: Instalar la extensión de VS Code (`v0.3.6`)
+### Paso 2: Instalar la extensión de VS Code (`v0.4.0`)
 
 En **Windows (PowerShell)**, desde la raíz del proyecto:
 
@@ -74,7 +74,7 @@ La extensión se auto-inicia con VS Code (`vscMobileBridge.autoStart: true`) y m
    - Dentro del panel verás la **URL** (`ws://127.0.0.1:8765`) y la **clave de 8 dígitos** (oculta fuera del panel para protegerla en pantalla y capturas); haz click en cualquiera para copiarla.
 3. En tu teléfono abre **`http://127.0.0.1:5173/`** (o el APK debug).
 4. Pega la URL (si cambiaste de USB a Wi-Fi/Tailscale) y la **clave de 8 dígitos**, deja marcada **`Recordar este dispositivo (auto-conectar al abrir)`** y pulsa **Conectar**.
-5. La barra superior del teléfono mostrará **`VSC-V1.0.0 (<tu versión de VS Code>)`**.
+5. La barra superior del teléfono mostrará **`VSC v0.4.0 (<tu versión de VS Code>)`**.
 
 ### Paso 4: Uso inicial de las 5 pestañas
 
@@ -119,7 +119,8 @@ adb reverse tcp:8765 tcp:8765
 | `npm test` | Corre las pruebas unitarias, i18n y de seguridad con Vitest |
 | `npm run test:e2e` | Corre la suite E2E WebSocket (`host/e2e-smoke.mjs`) en carpetas temporales aisladas |
 | `npm run build` | Compila la app web de producción en `dist/` (`es2020`, `chrome77`) |
-| `npm run package:vsix` | Genera `dist/vsc-mobile-bridge-0.3.6.vsix` en Node 22+ sin dependencias externas |
+| `npm run check:versions` | Valida que `package.json`, `companion-ext/package.json` y `android/app/build.gradle` compartan la misma versión |
+| `npm run package:vsix` | Genera `dist/vsc-mobile-bridge-0.4.0.vsix` en Node 22+ sin dependencias externas |
 | `npm run check:android` | Verifica que `android/variables.gradle` conserve `minSdkVersion=29` y `targetSdkVersion=36` |
 | `npm run cap:sync` | Ejecuta `cap sync android` (usar `CAP_ENV=dev` para dev loopback/LAN) |
 

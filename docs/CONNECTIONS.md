@@ -16,7 +16,7 @@ Por seguridad, el cliente móvil bloquea `ws://` sin cifrar hacia hosts público
 
 Ideal para pruebas rápidas con el **APK debug** cuando el teléfono alcanza la IP de tu PC por Wi-Fi o router local (sin usar cable ni `adb`).
 
-1. En VS Code (`local.vsc-mobile-bridge >= 0.3.6`), abre **`VSC Mobile`** en la barra inferior y activa **`Modo Red local (LAN)`** (`vscMobileBridge.allowLan: true`).
+1. En VS Code (`local.vsc-mobile-bridge >= 0.4.0`), abre **`VSC Mobile`** en la barra inferior y activa **`Modo Red local (LAN)`** (`vscMobileBridge.allowLan: true`).
    - *(O por CLI: `AHP_HOST_BIND=0.0.0.0 npm run host`.)*
 2. Si Windows Firewall pregunta, permite tráfico privado para **`node.exe`**.
 3. Copia la **`URL Red (sin cable)`** (ej. `ws://192.168.0.15:8765` o `ws://172.16.125.139:8765`) y la **clave de 8 dígitos** dentro del menú desplegable de la extensión (ya no se muestra en la barra inferior ni en el *tooltip*).

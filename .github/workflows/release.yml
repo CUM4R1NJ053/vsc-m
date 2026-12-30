@@ -30,8 +30,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Verify types, unit tests, and E2E
+      - name: Verify versions, types, unit tests, and E2E
         run: |
+          npm run check:versions
           npm run typecheck
           npm test
           npm run test:e2e

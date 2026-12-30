@@ -44,7 +44,7 @@ body:
     id: versions
     attributes:
       label: Versiones
-      placeholder: "Ej.: Android 13 (Infinix X6525) · VS Code 1.108.2 · Extensión 0.3.5 · Node 22.14.0"
+      placeholder: "Ej.: Android 13 (Infinix X6525) · VS Code 1.108.2 · VSC Mobile 0.4.0 · Node 22.14.0"
     validations:
       required: true
 

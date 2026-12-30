@@ -1,6 +1,6 @@
 {
   "name": "vsc-mobile-ahp",
-  "version": "0.1.0",
+  "version": "0.4.0",
   "description": "Self-hosted Android remote control for VS Code agents, Git diffs, command approvals, and integrated terminal over AHP.",
   "homepage": "https://github.com/CUM4R1NJ053/vsc-m#readme",
   "repository": {
@@ -36,6 +36,7 @@
     "setup": "node scripts/setup.mjs",
     "cap:sync": "cap sync android",
     "check:android": "node scripts/check-android-sdk.mjs",
+    "check:versions": "node scripts/check-versions.mjs",
     "package:vsix": "node scripts/package-vsix.mjs"
   },
   "license": "MIT",

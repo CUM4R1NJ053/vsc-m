@@ -253,10 +253,11 @@ describe('client helpers', () => {
     expect(extractSyncMeta([{}])).toEqual({ syncedVsCode: false });
   });
 
-  it('formatVscVersionLabel formats VS Code version badge cleanly', () => {
-    expect(formatVscVersionLabel('1.108.2', '1.0.0')).toBe('VSC-V1.0.0 (1.108.2)');
-    expect(formatVscVersionLabel('', '1.0.0')).toBe('VSC-V1.0.0');
-    expect(formatVscVersionLabel(undefined, undefined)).toBe('VSC-V1.0.0');
+  it('formatVscVersionLabel formats unified app and VS Code version badge cleanly', () => {
+    expect(formatVscVersionLabel('1.108.2', '0.4.0')).toBe('VSC v0.4.0 (1.108.2)');
+    expect(formatVscVersionLabel('', '0.4.0')).toBe('VSC v0.4.0');
+    expect(formatVscVersionLabel(undefined, '0.4.0')).toBe('VSC v0.4.0');
+    expect(formatVscVersionLabel('1.108.2')).toMatch(/^VSC v\d+\.\d+\.\d+ \(1\.108\.2\)$/);
   });
 
   it('buildHostHttpBase converts ws/wss URLs to http/https without leaking ?tkn=', () => {

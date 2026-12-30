@@ -43,9 +43,14 @@ export interface AhpConnection {
   close(): Promise<void>;
 }
 
-export function formatVscVersionLabel(vscodeVersion?: string, _fallbackVersion?: string): string {
+const DEFAULT_APP_VERSION = '0.4.0';
+export const APP_VERSION =
+  typeof __APP_VERSION__ !== 'undefined' && __APP_VERSION__ ? __APP_VERSION__ : DEFAULT_APP_VERSION;
+
+export function formatVscVersionLabel(vscodeVersion?: string, appVersion = APP_VERSION): string {
   const cleanVsc = typeof vscodeVersion === 'string' ? vscodeVersion.trim() : '';
-  return cleanVsc ? `VSC-V1.0.0 (${cleanVsc})` : 'VSC-V1.0.0';
+  const cleanApp = typeof appVersion === 'string' && appVersion.trim() ? appVersion.trim() : APP_VERSION;
+  return cleanVsc ? `VSC v${cleanApp} (${cleanVsc})` : `VSC v${cleanApp}`;
 }
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
