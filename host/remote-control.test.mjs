@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   approveFileDiff,
@@ -15,7 +16,7 @@ import {
   getWorkspaceDiffs,
   rejectFileDiff
 } from './remote-control.mjs';
-import { startLocalHost } from './server.mjs';
+import { readLatestVsCodeChatSession, startLocalHost } from './server.mjs';
 
 const BLOCKED_RE = /^(\.env(\..+)?|.*\.(jks|keystore|pem|p12|pfx)|id_rsa.*)$/i;
 
@@ -263,8 +264,102 @@ describe('command approvals, task plans, and alerts', () => {
       const decided = await decRes.json();
       expect(decided.item.status).toBe('completed');
       expect(decided.item.output).toBe('ok:npm test');
+      expect(ov.chatActivity).toEqual({});
+
+      const newChatRes = await fetch(`${base}/api/chat/new`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${running.token}` }
+      });
+      expect(newChatRes.status).toBe(200);
+      expect(await newChatRes.json()).toMatchObject({ ok: true, bridgeOpened: false });
     } finally {
       await running.close();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('pins preferred VS Code session, excludes old sessions, and parses live activity steps', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'vscm-pin-'));
+    const wsDir = path.join(dir, 'repo');
+    const storageRoot = path.join(dir, 'storage');
+    const hashDir = path.join(storageRoot, 'ws1');
+    const csDir = path.join(hashDir, 'chatSessions');
+    await mkdir(wsDir, { recursive: true });
+    await mkdir(csDir, { recursive: true });
+    await writeFile(
+      path.join(hashDir, 'workspace.json'),
+      JSON.stringify({ folder: pathToFileURL(wsDir).href }),
+      'utf8'
+    );
+
+    const oldFile = path.join(csDir, 'old.json');
+    await writeFile(
+      oldFile,
+      JSON.stringify({
+        sessionId: 'sess-old',
+        requests: [
+          {
+            requestId: 'r1',
+            timestamp: 1000,
+            message: { text: 'old prompt' },
+            modelState: { value: 1 },
+            response: [
+              { kind: 'toolInvocationSerialized', toolId: 'copilot_readFile', invocationMessage: { value: '$(file) Reading app.tsx' }, pastTenseMessage: { value: '$(check) Read app.tsx' }, isComplete: true },
+              { kind: 'textEditGroup', uri: { path: '/repo/src/app.tsx' }, done: true },
+              { kind: 'thinking', value: 'Checking state hooks\nMore detail' },
+              { kind: 'warning', content: 'Rate limit near' },
+              { kind: 'mcpServersStarting', didStartServerIds: ['filesystem'] },
+              { value: 'Final answer.' }
+            ]
+          }
+        ]
+      }),
+      'utf8'
+    );
+    await new Promise((r) => setTimeout(r, 30));
+    const otherFile = path.join(csDir, 'other.json');
+    await writeFile(
+      otherFile,
+      JSON.stringify({
+        sessionId: 'sess-other',
+        requests: [
+          {
+            requestId: 'r2',
+            timestamp: 2000,
+            message: { text: 'other tab prompt' },
+            modelState: { value: 1 },
+            response: [{ value: 'Other reply.' }]
+          }
+        ]
+      }),
+      'utf8'
+    );
+
+    try {
+      // Without pinning, most recently written session is returned.
+      const latest = await readLatestVsCodeChatSession(wsDir, storageRoot);
+      expect(latest.sessionId).toBe('sess-other');
+
+      // With preferredSessionId, pinned session stays locked even when another file is newer.
+      const pinned = await readLatestVsCodeChatSession(wsDir, storageRoot, {
+        preferredSessionId: 'sess-old'
+      });
+      expect(pinned.sessionId).toBe('sess-old');
+      expect(pinned.requests[0].responseText).toBe('Final answer.');
+      expect(pinned.requests[0].activitySteps).toEqual([
+        { kind: 'tool', label: 'Read app.tsx', done: true },
+        { kind: 'edit', label: 'app.tsx', done: true },
+        { kind: 'thinking', label: 'Checking state hooks', done: true },
+        { kind: 'warning', label: 'Rate limit near', done: true },
+        { kind: 'progress', label: 'MCP: filesystem', done: true }
+      ]);
+
+      // Excluding all existing sessions returns null until VS Code creates the new session file.
+      const waiting = await readLatestVsCodeChatSession(wsDir, storageRoot, {
+        excludeSessionIds: new Set(['sess-old', 'sess-other'])
+      });
+      expect(waiting).toBeNull();
+    } finally {
       await rm(dir, { recursive: true, force: true });
     }
   });

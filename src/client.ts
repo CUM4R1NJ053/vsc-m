@@ -510,6 +510,14 @@ export interface HostAlertConfig {
   ntfyHost: string;
 }
 
+export interface ChatActivityStep {
+  kind: 'tool' | 'edit' | 'progress' | 'thinking' | 'warning';
+  label: string;
+  done: boolean;
+}
+
+export type ChatActivityMap = Record<string, { steps: ChatActivityStep[]; updatedAt: number }>;
+
 export interface RemoteOverview {
   ok: boolean;
   diffs: WorkspaceDiffsResponse;
@@ -517,6 +525,7 @@ export interface RemoteOverview {
   tasks: TaskPlanItem[];
   alerts: HostAlertItem[];
   alertConfig: HostAlertConfig;
+  chatActivity?: ChatActivityMap;
 }
 
 export function buildHostHttpBase(wsBaseUrl: string): string {
@@ -670,5 +679,14 @@ export function triggerTestAlert(
   return hostApiRequest(wsBaseUrl, token, '/api/alerts/test', {
     method: 'POST',
     body: JSON.stringify({ kind })
+  });
+}
+
+export function requestNewVsCodeChat(
+  wsBaseUrl: string,
+  token: string
+): Promise<{ ok: boolean; bridgeOpened: boolean }> {
+  return hostApiRequest(wsBaseUrl, token, '/api/chat/new', {
+    method: 'POST'
   });
 }

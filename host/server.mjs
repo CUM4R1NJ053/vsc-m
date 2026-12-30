@@ -2,7 +2,7 @@ import { createHost, fileResources, listen, memorySessions, shellTerminals } fro
 import { chatReducer } from '@microsoft/agent-host-protocol';
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, watch as watchFs } from 'node:fs';
 import { mkdir, readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import net from 'node:net';
@@ -338,28 +338,114 @@ async function findWorkspaceChatDir(workspaceDir, storageRoot = DEFAULT_VSC_STOR
   return null;
 }
 
+function cleanStepText(raw, maxLen = 120) {
+  let str = '';
+  if (typeof raw === 'string') str = raw;
+  else if (raw && typeof raw === 'object' && typeof raw.value === 'string') str = raw.value;
+  if (!str) return '';
+  const cleaned = str
+    .replace(/\$\([^)]+\)\s*/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return cleaned.length > maxLen ? `${cleaned.slice(0, maxLen - 1)}…` : cleaned;
+}
+
+function uriBasename(uri) {
+  if (!uri) return '';
+  const raw = typeof uri === 'string'
+    ? uri
+    : (typeof uri.fsPath === 'string' ? uri.fsPath : (typeof uri.path === 'string' ? uri.path : ''));
+  if (!raw) return '';
+  const norm = raw.replace(/\\/g, '/').replace(/\/+$/, '');
+  const idx = norm.lastIndexOf('/');
+  return idx >= 0 ? norm.slice(idx + 1) : norm;
+}
+
+function extractActivitySteps(parts, completed) {
+  const steps = [];
+  for (const p of parts) {
+    if (!p || typeof p !== 'object') continue;
+    const k = p.kind;
+    if (k === 'toolInvocationSerialized') {
+      const done = Boolean(p.isComplete || completed);
+      const label =
+        cleanStepText(done ? p.pastTenseMessage : p.invocationMessage) ||
+        cleanStepText(p.invocationMessage) ||
+        cleanStepText(p.toolId);
+      if (label) steps.push({ kind: 'tool', label, done });
+    } else if (k === 'prepareToolInvocation') {
+      const label = cleanStepText(p.toolName);
+      if (label) steps.push({ kind: 'tool', label: `${label}…`, done: Boolean(completed) });
+    } else if (k === 'textEditGroup' || k === 'notebookEditGroup') {
+      const name = uriBasename(p.uri);
+      if (name) steps.push({ kind: 'edit', label: name, done: Boolean(p.done || completed) });
+    } else if (k === 'progressMessage' || k === 'progressTaskSerialized') {
+      const label = cleanStepText(p.content);
+      if (label) steps.push({ kind: 'progress', label, done: Boolean(completed) });
+    } else if (k === 'thinking') {
+      const firstLine = typeof p.value === 'string' ? p.value.split(/\r?\n/).find((l) => l.trim()) || '' : '';
+      const label = cleanStepText(firstLine, 90);
+      if (label) steps.push({ kind: 'thinking', label, done: Boolean(completed) });
+    } else if (k === 'warning') {
+      const label = cleanStepText(p.content);
+      if (label) steps.push({ kind: 'warning', label, done: true });
+    } else if (k === 'mcpServersStarting' && Array.isArray(p.didStartServerIds) && p.didStartServerIds.length > 0) {
+      steps.push({ kind: 'progress', label: `MCP: ${p.didStartServerIds.join(', ')}`.slice(0, 120), done: true });
+    }
+  }
+  return steps.slice(-16);
+}
+
 function extractVsCodeRequest(req) {
   const parts = Array.isArray(req?.response) ? req.response : [];
+  // Exclude structured non-markdown parts (e.g. kind: 'thinking') that also carry a string `value`.
   const responseText = parts
-    .filter((p) => p && typeof p.value === 'string')
+    .filter((p) => p && !p.kind && typeof p.value === 'string')
     .map((p) => p.value)
     .join('');
   const stateVal = req?.modelState?.value;
   const errorMsg = req?.result?.errorDetails?.message || '';
   const completed = stateVal === 1 || stateVal === 2 || stateVal === 3 || Boolean(req?.modelState?.completedAt) || Boolean(errorMsg);
+  const activitySteps = extractActivitySteps(parts, completed);
   return {
     requestId: String(req?.requestId || ''),
     text: String(req?.message?.text || ''),
     modelId: typeof req?.modelId === 'string' ? req.modelId : '',
     timestamp: typeof req?.timestamp === 'number' ? req.timestamp : Date.now(),
     responseText,
+    activitySteps,
+    activitySig: JSON.stringify(activitySteps),
     completed,
     cancelled: stateVal === 2,
     errorMsg: errorMsg || (stateVal === 3 ? 'Error en la respuesta de VS Code.' : '')
   };
 }
 
-export async function readLatestVsCodeChatSession(workspaceDir, storageRoot = DEFAULT_VSC_STORAGE_ROOT) {
+export async function listVsCodeChatSessionIds(workspaceDir, storageRoot = DEFAULT_VSC_STORAGE_ROOT) {
+  const csDir = await findWorkspaceChatDir(workspaceDir, storageRoot);
+  if (!csDir) return [];
+  try {
+    const files = (await readdir(csDir)).filter((f) => f.endsWith('.json'));
+    const ids = [];
+    for (const f of files.slice(0, 40)) {
+      try {
+        const data = JSON.parse(await readFile(path.join(csDir, f), 'utf8'));
+        ids.push(String(data?.sessionId || f));
+      } catch {
+        ids.push(f);
+      }
+    }
+    return ids;
+  } catch {
+    return [];
+  }
+}
+
+export async function readLatestVsCodeChatSession(
+  workspaceDir,
+  storageRoot = DEFAULT_VSC_STORAGE_ROOT,
+  { preferredSessionId = null, excludeSessionIds = null } = {}
+) {
   const csDir = await findWorkspaceChatDir(workspaceDir, storageRoot);
   if (!csDir) return null;
   try {
@@ -375,19 +461,54 @@ export async function readLatestVsCodeChatSession(workspaceDir, storageRoot = DE
     );
     stats.sort((a, b) => b.mtimeMs - a.mtimeMs);
 
+    // Always stick to the pinned session when it exists so other tabs never hijack mobile chat.
+    if (preferredSessionId) {
+      for (const candidate of stats) {
+        try {
+          const data = JSON.parse(await readFile(candidate.full, 'utf8'));
+          const sid = String(data?.sessionId || candidate.f);
+          if (sid === preferredSessionId) {
+            const reqs = Array.isArray(data?.requests) ? data.requests : [];
+            return {
+              file: candidate.full,
+              mtimeMs: candidate.mtimeMs,
+              sessionId: sid,
+              selectedModel: data?.inputState?.selectedModel?.identifier || '',
+              requests: reqs.map(extractVsCodeRequest)
+            };
+          }
+        } catch {
+          // Skip partially written JSON files during VS Code flush.
+        }
+      }
+    }
+
     let chosen = null;
-    for (const candidate of stats.slice(0, 5)) {
-      const data = JSON.parse(await readFile(candidate.full, 'utf8'));
+    for (const candidate of stats.slice(0, 8)) {
+      let data;
+      try {
+        data = JSON.parse(await readFile(candidate.full, 'utf8'));
+      } catch {
+        continue;
+      }
+      const sid = String(data?.sessionId || candidate.f);
+      if (excludeSessionIds && excludeSessionIds.has(sid)) continue;
       const reqs = Array.isArray(data?.requests) ? data.requests : [];
       const model = data?.inputState?.selectedModel?.identifier || '';
       if (!chosen) {
-        chosen = { file: candidate.full, mtimeMs: candidate.mtimeMs, sessionId: data?.sessionId || candidate.f, selectedModel: model, requests: reqs.map(extractVsCodeRequest) };
+        chosen = {
+          file: candidate.full,
+          mtimeMs: candidate.mtimeMs,
+          sessionId: sid,
+          selectedModel: model,
+          requests: reqs.map(extractVsCodeRequest)
+        };
       }
       if (reqs.length > 0) {
         return {
           file: candidate.full,
           mtimeMs: candidate.mtimeMs,
-          sessionId: data?.sessionId || candidate.f,
+          sessionId: sid,
           selectedModel: chosen.selectedModel || model,
           requests: reqs.map(extractVsCodeRequest)
         };
@@ -1201,15 +1322,26 @@ function buildAgent({
 }
 
 async function createAgents(options, workspaceDir, remoteControl = {}) {
-  const { tasks } = remoteControl;
+  const { tasks, chatActivity, pendingNewVsCode } = remoteControl;
   const agents = [];
   const enableVsc = options.enableVsc ?? false;
   const queueDir = options.queueDir ?? DEFAULT_QUEUE_DIR;
   const pollMs = options.queuePollMs ?? 2000;
   const vscBridgeDir = options.vscBridgeDir ?? DEFAULT_VSC_BRIDGE_DIR;
   const vscStorageRoot = options.vscStorageRoot ?? DEFAULT_VSC_STORAGE_ROOT;
-  const vscSyncPollMs = options.vscSyncPollMs ?? 1200;
+  const vscSyncPollMs = options.vscSyncPollMs ?? 2000;
   const chunkDelayMs = options.chunkDelayMs ?? 120;
+
+  const recordActivity = (turnId, steps) => {
+    if (!chatActivity || !turnId || !Array.isArray(steps) || steps.length === 0) return;
+    chatActivity.delete(turnId);
+    chatActivity.set(turnId, { steps, updatedAt: Date.now() });
+    while (chatActivity.size > 16) {
+      const oldest = chatActivity.keys().next().value;
+      if (oldest === undefined) break;
+      chatActivity.delete(oldest);
+    }
+  };
 
   if (enableVsc && (options.vscBridgeDir || existsSync(DEFAULT_VSC_EXE))) {
     const loadBridgeModels = async () => {
@@ -1271,11 +1403,21 @@ async function createAgents(options, workspaceDir, remoteControl = {}) {
         onSessionAttach({ workspaceDir: dir, applyAndEmit, setModelFromHost, setTitleLocal }) {
           const finishedIds = new Set();
           const trackedPcTurns = new Map();
+          const excludeIds = pendingNewVsCode?.get(dir) || null;
+          if (excludeIds) pendingNewVsCode.delete(dir);
+          let pinnedSessionId = null;
+          let titleLocked = Boolean(excludeIds);
           let lastMtime = 0;
-          let initialized = false;
+          let initialized = Boolean(excludeIds);
           let stopped = false;
+          let fsWatcher = null;
+          let watchDebounce = null;
 
           const finalizePcTurn = (req, state) => {
+            if (req.activitySteps?.length > 0 && req.activitySig !== state.lastActivitySig) {
+              state.lastActivitySig = req.activitySig;
+              recordActivity(state.turnId, req.activitySteps);
+            }
             if (req.responseText.length > state.emittedLen) {
               const delta = req.responseText.slice(state.emittedLen);
               state.emittedLen = req.responseText.length;
@@ -1323,7 +1465,7 @@ async function createAgents(options, workspaceDir, remoteControl = {}) {
                 turnId,
                 part: { kind: 'markdown', id: partId, content: '', _meta: meta }
               });
-              state = { turnId, partId, emittedLen: 0 };
+              state = { turnId, partId, emittedLen: 0, lastActivitySig: '' };
               trackedPcTurns.set(req.requestId, state);
             }
             finalizePcTurn(req, state);
@@ -1337,6 +1479,21 @@ async function createAgents(options, workspaceDir, remoteControl = {}) {
                 origin: 'mobile',
                 sessionId,
                 modelId: req.modelId || pending.model
+              });
+            }
+            if (req.activitySteps?.length > 0 && req.activitySig !== pending.lastActivitySig) {
+              pending.lastActivitySig = req.activitySig;
+              recordActivity(pending.turnId, req.activitySteps);
+              const mappedSteps = req.activitySteps.slice(-6).map((s, idx) => ({
+                id: `act-${idx}`,
+                label: s.label,
+                status: s.done ? 'done' : 'active'
+              }));
+              tasks?.upsert(`vsc-turn-${pending.startedAtMs}`, {
+                status: req.completed ? (req.errorMsg ? 'error' : 'done') : 'working',
+                detail: req.activitySteps.at(-1)?.label || undefined,
+                steps: mappedSteps,
+                notify: false
               });
             }
             const delta = req.responseText.slice(pending.emittedLen);
@@ -1364,8 +1521,14 @@ async function createAgents(options, workspaceDir, remoteControl = {}) {
 
           const tickSync = async () => {
             if (stopped) return;
-            const snap = await readLatestVsCodeChatSession(dir, vscStorageRoot);
+            const snap = await readLatestVsCodeChatSession(dir, vscStorageRoot, {
+              preferredSessionId: pinnedSessionId,
+              excludeSessionIds: pinnedSessionId ? null : excludeIds
+            });
             if (!snap || stopped) return;
+            if (!pinnedSessionId) pinnedSessionId = snap.sessionId;
+            if (pinnedSessionId !== snap.sessionId) return;
+
             const pending = pendingTurnsByDir.get(dir);
             if (
               snap.mtimeMs === lastMtime &&
@@ -1387,7 +1550,10 @@ async function createAgents(options, workspaceDir, remoteControl = {}) {
               for (const req of recent) {
                 if (req.text) startOrUpdatePcTurn(req, snap.sessionId);
               }
-              if (recent[0]?.text) setTitleLocal(titleFromPrompt(recent[0].text));
+              if (!titleLocked && recent[0]?.text) {
+                setTitleLocal(titleFromPrompt(recent[0].text));
+                titleLocked = true;
+              }
               return;
             }
 
@@ -1416,15 +1582,45 @@ async function createAgents(options, workspaceDir, remoteControl = {}) {
                 continue;
               }
 
-              if (req.text) startOrUpdatePcTurn(req, snap.sessionId);
+              if (req.text) {
+                if (!titleLocked) {
+                  setTitleLocal(titleFromPrompt(req.text));
+                  titleLocked = true;
+                }
+                startOrUpdatePcTurn(req, snap.sessionId);
+              }
             }
           };
+
+          const scheduleSync = () => {
+            if (stopped || watchDebounce) return;
+            watchDebounce = setTimeout(() => {
+              watchDebounce = null;
+              void tickSync();
+            }, 250);
+          };
+
+          void findWorkspaceChatDir(dir, vscStorageRoot).then((csDir) => {
+            if (!csDir || stopped) return;
+            try {
+              fsWatcher = watchFs(csDir, () => scheduleSync());
+              fsWatcher.on('error', () => undefined);
+            } catch {
+              // Fallback interval handles filesystems without fs.watch.
+            }
+          });
 
           void tickSync();
           const timer = setInterval(() => void tickSync(), vscSyncPollMs);
           return () => {
             stopped = true;
             clearInterval(timer);
+            if (watchDebounce) clearTimeout(watchDebounce);
+            try {
+              fsWatcher?.close();
+            } catch {
+              // Ignore watcher close failure.
+            }
             const pending = pendingTurnsByDir.get(dir);
             if (pending && !pending.finished) {
               pending.finished = true;
@@ -1433,15 +1629,17 @@ async function createAgents(options, workspaceDir, remoteControl = {}) {
             }
           };
         },
-        async runTurn({ text, model, startedAtMs, workspaceDir: dir, signal, emitPart, pushChunk }) {
+        async runTurn({ text, model, turnId, startedAtMs, workspaceDir: dir, signal, emitPart, pushChunk }) {
           return await new Promise((resolve, reject) => {
             let partEmitted = false;
             const entry = {
               text,
               model,
+              turnId,
               startedAtMs,
               matchedRequestId: null,
               emittedLen: 0,
+              lastActivitySig: '',
               finished: false,
               emitPart(meta) {
                 partEmitted = true;
@@ -1959,6 +2157,8 @@ export async function startLocalHost(options = {}) {
     ntfyUrl: options.ntfyUrl ?? process.env.AHP_NTFY_URL ?? ''
   });
   const tasks = createTaskPlanStore({ alertStore: alerts });
+  const chatActivity = new Map();
+  const pendingNewVsCode = new Map();
   const approvals = createApprovalStore({
     workspaceDir,
     taskStore: tasks,
@@ -1966,9 +2166,10 @@ export async function startLocalHost(options = {}) {
     executor: options.approvalExecutor
   });
 
-  const agents = await createAgents(options, workspaceDir, { tasks });
+  const agents = await createAgents(options, workspaceDir, { tasks, chatActivity, pendingNewVsCode });
   const enableTerminals = options.enableTerminals ?? true;
   const vscBridgeDir = options.vscBridgeDir ?? DEFAULT_VSC_BRIDGE_DIR;
+  const vscStorageRoot = options.vscStorageRoot ?? DEFAULT_VSC_STORAGE_ROOT;
   const vscTerminalPollMs = options.vscTerminalPollMs ?? 700;
   const baseTerminals = enableTerminals ? shellTerminals() : null;
   const homeDirNorm = normalizeWorkspacePath(process.env.HOME || process.env.USERPROFILE || homedir());
@@ -2045,7 +2246,24 @@ export async function startLocalHost(options = {}) {
             { bridgeDir: vscBridgeDir, timeoutMs: 5000 }
           );
           return Boolean(sent.ok);
-        }
+        },
+        onNewVsCodeChat: async () => {
+          const existingIds = await listVsCodeChatSessionIds(workspaceDir, vscStorageRoot);
+          const sent = await callVsCodeBridge(
+            workspaceDir,
+            'POST',
+            '/chat/new',
+            undefined,
+            { bridgeDir: vscBridgeDir, timeoutMs: 4000 }
+          );
+          if (sent.ok) {
+            pendingNewVsCode.set(workspaceDir, new Set(existingIds));
+          }
+          return { bridgeOpened: Boolean(sent.ok) };
+        },
+        extraOverview: () => ({
+          chatActivity: Object.fromEntries(chatActivity.entries())
+        })
       })
   });
 

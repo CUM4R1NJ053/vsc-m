@@ -6,6 +6,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Live agent activity steps in chat** (`fs.watch` + `extractActivitySteps` in `host/server.mjs`): parses tool invocations, edited files, progress messages, thinking notes, warnings, and started MCP servers from VS Code `chatSessions/*.json` and serves them via `/api/overview` (`chatActivity`).
+- **Adaptive Lite / Full performance mode** (`src/perf.ts`, `Auto | Lite | Full` toggle in **Activity**): automatically detects low-end phones (`deviceMemory <= 4`, `hardwareConcurrency <= 4`, `saveData`, `prefers-reduced-motion`) to use a 10-turn DOM window, 6.5 s polling, collapsed steps, and reduced animations, while capable phones get a 40-turn window, 2.5 s polling, and auto-expanded live steps.
+- **Stable chat pinning & VS Code `/chat/new` sync:** pins each mobile session to its original VS Code `sessionId` (preventing other tabs from hijacking the view), persists the active session across reconnects, triggers `POST /api/chat/new` when starting a new VS Code chat from mobile, and only auto-scrolls when near the bottom (with a **Jump to latest** button when scrolled up).
 - **Approve / revert code diffs** (`POST /api/diffs/approve` and `POST /api/diffs/reject`): stage (`git add`) or revert changes (with 2-tap confirmation, safe unstaging for newly added files, single-file unlink for untracked files, directory/symlink refusal, and secret/traversal blocking). Displays `+N`/`-N` totals and `STAGED` / `APROBADO` badges in `Archivos → Cambios`.
 - **Language switcher (ES / EN)** in the mobile app (`src/i18n.ts` with `ES | EN` toggle in Connect, Drawer, and Activity) and in the VS Code extension (`vscMobileBridge.language` = `auto` / `es` / `en`, command `vscMobileBridge.toggleLanguage`, bumped to `0.3.4`).
 - Client-side EN localization for host-generated status, approval, alert, provider, and terminal labels.

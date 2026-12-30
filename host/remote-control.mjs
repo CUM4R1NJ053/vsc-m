@@ -777,20 +777,34 @@ export async function handleRemoteApi({
   approvals,
   tasks,
   alerts,
-  onForwardComment
+  onForwardComment,
+  onNewVsCodeChat,
+  extraOverview
 }) {
   try {
     if (req.method === 'GET' && urlPath === '/api/overview') {
       const since = Number(searchParams.get('since') || '0') || 0;
       const diffs = await getWorkspaceDiffs(workspaceDir, { blockedRe });
+      const extra = typeof extraOverview === 'function' ? (extraOverview() || {}) : {};
       sendJson(res, 200, {
         ok: true,
         diffs,
         approvals: approvals.list(),
         tasks: tasks.list(),
         alerts: alerts.list(since),
-        alertConfig: alerts.getConfig()
+        alertConfig: alerts.getConfig(),
+        ...extra
       });
+      return true;
+    }
+
+    if (req.method === 'POST' && urlPath === '/api/chat/new') {
+      if (!onNewVsCodeChat) {
+        sendJson(res, 200, { ok: true, bridgeOpened: false });
+        return true;
+      }
+      const result = await onNewVsCodeChat();
+      sendJson(res, 200, { ok: true, ...result });
       return true;
     }
 

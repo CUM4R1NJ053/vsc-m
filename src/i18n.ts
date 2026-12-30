@@ -226,7 +226,18 @@ const ES = {
   approvalStatusCompleted: 'COMPLETADO',
   approvalStatusFailed: 'FALLIDO',
   approvalStatusRejected: 'RECHAZADO',
-  approvalStatusExpired: 'EXPIRADO'
+  approvalStatusExpired: 'EXPIRADO',
+  perfLabel: 'Rendimiento',
+  perfAuto: 'Auto',
+  perfLite: 'Ligero',
+  perfFull: 'Completo',
+  perfHintLite: 'Modo ligero activo (gama baja): 10 turnos visibles, sondeo pausado y sin animaciones pesadas.',
+  perfHintFull: 'Modo completo activo: historial completo, pasos expandidos y sondeo rápido.',
+  chatLoadOlder: 'Ver {n} mensajes anteriores',
+  agentActivityTitle: 'Actividad del agente ({n})',
+  agentActivityLive: 'en vivo',
+  agentActivityDone: 'listo',
+  chatScrollLatest: 'Ir al final'
 } as const;
 
 export type TranslationKey = keyof typeof ES;
@@ -451,7 +462,18 @@ const EN: Record<TranslationKey, string> = {
   approvalStatusCompleted: 'COMPLETED',
   approvalStatusFailed: 'FAILED',
   approvalStatusRejected: 'REJECTED',
-  approvalStatusExpired: 'EXPIRED'
+  approvalStatusExpired: 'EXPIRED',
+  perfLabel: 'Performance',
+  perfAuto: 'Auto',
+  perfLite: 'Lite',
+  perfFull: 'Full',
+  perfHintLite: 'Lite mode active (low-end): 10 visible turns, slower polling, and reduced animations.',
+  perfHintFull: 'Full mode active: full history, expanded live steps, and fast polling.',
+  chatLoadOlder: 'Show {n} earlier messages',
+  agentActivityTitle: 'Agent activity ({n})',
+  agentActivityLive: 'live',
+  agentActivityDone: 'done',
+  chatScrollLatest: 'Jump to latest'
 };
 
 export const DICTIONARIES: Record<Lang, Record<TranslationKey, string>> = { es: ES, en: EN };

@@ -35,6 +35,7 @@ import {
   reduceTerminal,
   rejectFileDiff,
   requestCommandApproval,
+  requestNewVsCodeChat,
   sendTerminalInput,
   sendTurn,
   splitWsUrlToken,
@@ -42,6 +43,8 @@ import {
   updateAlertConfig,
   watchChannel,
   type AhpConnection,
+  type ChatActivityMap,
+  type ChatActivityStep,
   type CommandApprovalItem,
   type DiffFileEntry,
   type HostAgentInfo,
@@ -49,6 +52,13 @@ import {
   type HostAlertItem,
   type TaskPlanItem
 } from './client.js';
+import {
+  getPerfProfile,
+  parsePerfMode,
+  PERF_MODE_KEY,
+  resolveEffectivePerf,
+  type PerfMode
+} from './perf.js';
 import {
   detectInitialLang,
   LANG_STORAGE_KEY,
@@ -97,6 +107,7 @@ const LAST_URL_KEY = 'vsc-mobile-ahp.last-url.v1';
 const SAVED_TOKEN_KEY = 'vsc-mobile-ahp.saved-token.v1';
 const REMEMBER_KEY = 'vsc-mobile-ahp.remember-device.v1';
 const LAST_MODEL_KEY = 'vsc-mobile-ahp.last-model.v3';
+const LAST_SESSION_KEY = 'vsc-mobile-ahp.last-session.v1';
 const ALERTS_ENABLED_KEY = 'vsc-mobile-ahp.alerts-enabled.v1';
 const QUICK_TERM_COMMANDS = ['pwd', 'dir', 'git status', 'cd ..'];
 
@@ -300,6 +311,15 @@ export function App() {
   const langRef = useRef<Lang>(lang);
   langRef.current = lang;
 
+  const [perfMode, setPerfMode] = useState<PerfMode>(() => parsePerfMode(readStorage(PERF_MODE_KEY)));
+  const effectivePerf = useMemo(() => resolveEffectivePerf(perfMode), [perfMode]);
+  const perfProfile = useMemo(() => getPerfProfile(effectivePerf), [effectivePerf]);
+
+  const handleSetPerfMode = (next: PerfMode) => {
+    setPerfMode(next);
+    writeStorage(PERF_MODE_KEY, next);
+  };
+
   useEffect(() => {
     try {
       document.documentElement.lang = lang;
@@ -384,6 +404,9 @@ export function App() {
   const [approvals, setApprovals] = useState<CommandApprovalItem[]>([]);
   const [tasks, setTasks] = useState<TaskPlanItem[]>([]);
   const [alerts, setAlerts] = useState<HostAlertItem[]>([]);
+  const [chatActivity, setChatActivity] = useState<ChatActivityMap>({});
+  const [visibleTurns, setVisibleTurns] = useState(() => getPerfProfile(resolveEffectivePerf(parsePerfMode(readStorage(PERF_MODE_KEY)))).initialVisibleTurns);
+  const [showJumpLatest, setShowJumpLatest] = useState(false);
   const [alertConfig, setAlertConfig] = useState<HostAlertConfig>({
     ntfyConfigured: false,
     ntfyHost: ''
@@ -423,7 +446,10 @@ export function App() {
   const alertsEnabledRef = useRef(alertsEnabled);
   alertsEnabledRef.current = alertsEnabled;
   const activeCredsRef = useRef<{ url: string; token: string }>({ url: '', token: '' });
+  const chatPaneRef = useRef<HTMLElement | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
+  const isNearBottomRef = useRef(true);
+  const forceScrollRef = useRef(false);
   const termEndRef = useRef<HTMLPreElement | null>(null);
 
   const updateQueue = (updater: (prev: QueueItem[]) => QueueItem[]) => {
@@ -496,6 +522,8 @@ export function App() {
     setApprovals([]);
     setTasks([]);
     setAlerts([]);
+    setChatActivity({});
+    setShowJumpLatest(false);
     seenAlertIdsRef.current.clear();
     alertsInitializedRef.current = false;
     activeCredsRef.current = { url: '', token: '' };
@@ -518,10 +546,31 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (activeTab === 'chat') {
-      chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    setVisibleTurns(perfProfile.initialVisibleTurns);
+  }, [perfProfile.initialVisibleTurns, selectedSessionUri]);
+
+  const scrollChatToBottom = (instant: boolean) => {
+    const el = chatPaneRef.current;
+    if (el) {
+      if (instant) {
+        el.scrollTop = el.scrollHeight;
+      } else {
+        chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+      }
+      isNearBottomRef.current = true;
+      setShowJumpLatest(false);
     }
-  }, [chatState?.turns.length, chatState?.activeTurn?.responseParts.length, activeTab]);
+  };
+
+  useEffect(() => {
+    if (activeTab !== 'chat') return;
+    if (forceScrollRef.current || isNearBottomRef.current) {
+      forceScrollRef.current = false;
+      scrollChatToBottom(effectivePerf === 'lite');
+    } else if (chatState && (chatState.turns.length > 0 || chatState.activeTurn)) {
+      setShowJumpLatest(true);
+    }
+  }, [chatState?.turns.length, chatState?.activeTurn?.responseParts.length, activeTab, effectivePerf]);
 
   const openChatWatch = async (conn: AhpConnection, uri: URI, seq: number) => {
     if (chatWatchPendingUriRef.current === uri || selectionSeqRef.current !== seq) return;
@@ -562,6 +611,10 @@ export function App() {
     setErrorMsg('');
     setSelectedSessionUri(uri);
     selectedSessionUriRef.current = uri;
+    writeStorage(LAST_SESSION_KEY, uri);
+    forceScrollRef.current = true;
+    isNearBottomRef.current = true;
+    setShowJumpLatest(false);
     setDrawerOpen(false);
     await stopWatches();
     if (selectionSeqRef.current !== seq || connRef.current !== conn) return null;
@@ -732,13 +785,18 @@ export function App() {
       const list = await refreshSessions(conn);
       if (connectAttemptRef.current !== attempt) return;
       if (list.length > 0) {
-        await selectSession(list[0].resource);
+        const savedSession = readStorage(LAST_SESSION_KEY);
+        const preferred =
+          list.find((s) => s.resource === savedSession) ??
+          list.find((s) => s.resource === selectedSessionUriRef.current) ??
+          list[0];
+        await selectSession(preferred.resource);
       } else if (conn.agents.some((a) => a.provider === 'vscode-chat')) {
         // Automatically attach to the single synced VS Code chat conversation.
         const vscAgent = conn.agents.find((a) => a.provider === 'vscode-chat');
         const initialVscModel =
           vscAgent?.models.find((m) => m.id === saved.modelId)?.id ?? vscAgent?.models[0]?.id;
-        await handleNewSession('vscode-chat', initialVscModel);
+        await handleNewSession('vscode-chat', initialVscModel, false);
       } else {
         setSelectedSessionUri('');
         selectedSessionUriRef.current = '';
@@ -772,12 +830,19 @@ export function App() {
 
   const handleNewSession = async (
     providerOverride?: string,
-    modelOverride?: string
+    modelOverride?: string,
+    syncVsCodeNew = true
   ): Promise<{ uri: URI; chat: URI | null } | null> => {
     const conn = connRef.current;
     if (!conn) return null;
     const provider = providerOverride || selectedProvider || conn.providers[0];
     setErrorMsg('');
+    // Tell VS Code to start a fresh chat BEFORE attaching so the host pins the new JSON file.
+    if (syncVsCodeNew && provider === 'vscode-chat' && activeCredsRef.current.url) {
+      await requestNewVsCodeChat(activeCredsRef.current.url, activeCredsRef.current.token).catch(
+        () => undefined
+      );
+    }
     const uri = `ahp-session:/${makeId()}`;
     try {
       await createHostSession(conn.client, uri, provider);
@@ -1172,6 +1237,7 @@ export function App() {
       setApprovals(ov.approvals || []);
       setTasks(ov.tasks || []);
       setAlerts(ov.alerts || []);
+      if (ov.chatActivity) setChatActivity(ov.chatActivity);
       if (ov.alertConfig) setAlertConfig(ov.alertConfig);
 
       const incoming = ov.alerts || [];
@@ -1195,9 +1261,9 @@ export function App() {
   useEffect(() => {
     if (status !== 'connected') return;
     void refreshOverview();
-    const timer = setInterval(() => void refreshOverview(), 3_500);
+    const timer = setInterval(() => void refreshOverview(), perfProfile.overviewPollMs);
     return () => clearInterval(timer);
-  }, [status]);
+  }, [status, perfProfile.overviewPollMs]);
 
   const handleOpenDiffFile = async (entry: DiffFileEntry) => {
     if (entry.blocked) {
@@ -1519,7 +1585,7 @@ export function App() {
   );
 
   return (
-    <div class="app-shell">
+    <div class="app-shell" data-perf={effectivePerf}>
       <header class="topbar">
         <button
           class="icon-btn"
@@ -1572,7 +1638,16 @@ export function App() {
       )}
 
       {activeTab === 'chat' && (
-        <main class="pane chat-pane">
+        <main
+          ref={chatPaneRef}
+          class="pane chat-pane"
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+            isNearBottomRef.current = nearBottom;
+            if (nearBottom) setShowJumpLatest(false);
+          }}
+        >
           {status !== 'connected' ? (
             <div class="empty-center">
               <h1 class="empty-title">VSC Mobile</h1>
@@ -1614,8 +1689,18 @@ export function App() {
             </div>
           ) : (
             <>
-              {chatState.turns.map((turn) => {
+              {chatState.turns.length > visibleTurns && (
+                <button
+                  type="button"
+                  class="load-older-btn"
+                  onClick={() => setVisibleTurns((n) => n + perfProfile.initialVisibleTurns)}
+                >
+                  {tx('chatLoadOlder', { n: chatState.turns.length - visibleTurns })}
+                </button>
+              )}
+              {chatState.turns.slice(-visibleTurns).map((turn) => {
                 const sync = extractSyncMeta(turn.responseParts as readonly { _meta?: Record<string, unknown> }[]);
+                const steps: ChatActivityStep[] = chatActivity[turn.id]?.steps ?? [];
                 const badgeLabel = sync.syncedVsCode
                   ? sync.origin === 'pc'
                     ? tx('badgeFromPc')
@@ -1638,6 +1723,24 @@ export function App() {
                           <span style={{ color: 'var(--warn)' }}>{tx('turnCancelled')}</span>
                         )}
                       </div>
+                      {steps.length > 0 && (
+                        <details class="activity-box">
+                          <summary class="activity-summary">
+                            <span>{tx('agentActivityTitle', { n: steps.length })}</span>
+                            <span class="mono muted">{tx('agentActivityDone')}</span>
+                          </summary>
+                          <div class="activity-steps">
+                            {steps.map((st, idx) => (
+                              <div key={idx} class={`activity-step ${st.kind}`}>
+                                <span class="mono" style={{ fontSize: '10.5px' }}>
+                                  {st.done ? '✓' : '▸'}
+                                </span>
+                                <span>{st.label}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </details>
+                      )}
                       <RichText text={extractTurnText(turn.responseParts)} />
                       {!sync.syncedVsCode &&
                         isDirectLlmProvider(selectedProvider) &&
@@ -1655,28 +1758,60 @@ export function App() {
                   </div>
                 );
               })}
-              {activeTurn && (
-                <div class="turn-group">
-                  <div class="user-bubble">{activeTurn.message.text}</div>
-                  <div class="agent-turn">
-                    <div class="streaming-bar">
-                      <span class="status-dot connecting" />
-                      <span>
-                        {activeTurn.message.model?.id || currentChipLabel} · {tx('turnResponding')}
-                      </span>
+              {activeTurn && (() => {
+                const liveSteps: ChatActivityStep[] = chatActivity[activeTurn.id]?.steps ?? [];
+                return (
+                  <div class="turn-group">
+                    <div class="user-bubble">{activeTurn.message.text}</div>
+                    <div class="agent-turn">
+                      <div class="streaming-bar">
+                        <span class="status-dot connecting" />
+                        <span>
+                          {activeTurn.message.model?.id || currentChipLabel} · {tx('turnResponding')}
+                        </span>
+                      </div>
+                      {liveSteps.length > 0 && (
+                        <details class="activity-box live" open={perfProfile.expandLiveSteps}>
+                          <summary class="activity-summary">
+                            <span>{tx('agentActivityTitle', { n: liveSteps.length })}</span>
+                            <span class="mono" style={{ color: 'var(--accent)' }}>
+                              {tx('agentActivityLive')}
+                            </span>
+                          </summary>
+                          <div class="activity-steps">
+                            {liveSteps.map((st, idx) => (
+                              <div key={idx} class={`activity-step ${st.kind}`}>
+                                <span class="mono" style={{ fontSize: '10.5px' }}>
+                                  {st.done ? '✓' : '▸'}
+                                </span>
+                                <span>{st.label}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </details>
+                      )}
+                      <RichText
+                        text={
+                          extractTurnText(activeTurn.responseParts) === '—'
+                            ? tx('turnStarting')
+                            : extractTurnText(activeTurn.responseParts)
+                        }
+                      />
                     </div>
-                    <RichText
-                      text={
-                        extractTurnText(activeTurn.responseParts) === '—'
-                          ? tx('turnStarting')
-                          : extractTurnText(activeTurn.responseParts)
-                      }
-                    />
                   </div>
-                </div>
-              )}
+                );
+              })()}
               <div ref={chatEndRef} />
             </>
+          )}
+          {showJumpLatest && (
+            <button
+              type="button"
+              class="jump-latest-btn"
+              onClick={() => scrollChatToBottom(effectivePerf === 'lite')}
+            >
+              ↓ {tx('chatScrollLatest')}
+            </button>
           )}
         </main>
       )}
@@ -2406,6 +2541,25 @@ export function App() {
                 <span class="muted">{tx('langLabel')}</span>
                 {renderLangToggle()}
               </div>
+              <div class="row-between" style={{ gap: '8px' }}>
+                <span class="muted">{tx('perfLabel')}</span>
+                <div class="lang-toggle" role="group" aria-label={tx('perfLabel')}>
+                  {(['auto', 'lite', 'full'] as PerfMode[]).map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      class={`lang-btn ${perfMode === mode ? 'active' : ''}`}
+                      aria-pressed={perfMode === mode}
+                      onClick={() => handleSetPerfMode(mode)}
+                    >
+                      {mode === 'auto' ? tx('perfAuto') : mode === 'lite' ? tx('perfLite') : tx('perfFull')}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <span class="muted" style={{ fontSize: '11.5px', lineHeight: 1.35 }}>
+                {effectivePerf === 'lite' ? tx('perfHintLite') : tx('perfHintFull')}
+              </span>
             </div>
           </div>
 
