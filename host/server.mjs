@@ -496,10 +496,15 @@ async function parseChatSessionCached(full, statInfo) {
   }
   const data = JSON.parse(await readFile(full, 'utf8'));
   const reqs = Array.isArray(data?.requests) ? data.requests : [];
+  const lastReqTs = reqs.length > 0 && typeof reqs[reqs.length - 1]?.timestamp === 'number'
+    ? reqs[reqs.length - 1].timestamp
+    : 0;
+  const lastMsgDate = typeof data?.lastMessageDate === 'number' ? data.lastMessageDate : 0;
   const snap = {
     file: full,
     mtimeMs: statInfo.mtimeMs,
     size: statInfo.size,
+    lastActivityMs: Math.max(lastMsgDate, lastReqTs),
     sessionId: String(data?.sessionId || path.basename(full)),
     selectedModel: data?.inputState?.selectedModel?.identifier || '',
     requests: reqs.map(extractVsCodeRequest)
@@ -561,7 +566,8 @@ export async function readLatestVsCodeChatSession(
       }
     }
 
-    let chosen = null;
+    let bestEmpty = null;
+    let bestActive = null;
     for (const candidate of stats.slice(0, 8)) {
       let snap;
       try {
@@ -570,16 +576,23 @@ export async function readLatestVsCodeChatSession(
         continue;
       }
       if (excludeSessionIds && excludeSessionIds.has(snap.sessionId)) continue;
-      if (!chosen) {
-        chosen = snap;
-      }
+      if (!bestEmpty) bestEmpty = snap;
       if (snap.requests.length > 0) {
-        const chosenSnap = chosen.selectedModel ? { ...snap, selectedModel: chosen.selectedModel } : snap;
-        vscSessionFileCache.set(`${csDir}::${chosenSnap.sessionId}`, candidate.full);
-        return chosenSnap;
+        // VS Code flushes all open chat tabs together on onWillSaveState, so mtimeMs alone
+        // can pick an older tab that finished writing a few ms later. Prefer the newest message timestamp.
+        if (
+          !bestActive ||
+          snap.lastActivityMs > bestActive.lastActivityMs ||
+          (snap.lastActivityMs === bestActive.lastActivityMs && snap.mtimeMs > bestActive.mtimeMs)
+        ) {
+          bestActive = snap;
+        }
       }
     }
-    if (chosen) vscSessionFileCache.set(`${csDir}::${chosen.sessionId}`, chosen.file);
+    const chosen = bestActive || bestEmpty;
+    if (chosen) {
+      vscSessionFileCache.set(`${csDir}::${chosen.sessionId}`, chosen.file);
+    }
     return chosen;
   } catch {
     return null;

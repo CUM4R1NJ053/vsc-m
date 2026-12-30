@@ -344,6 +344,13 @@ describe('command approvals, task plans, and alerts', () => {
       const latest = await readLatestVsCodeChatSession(wsDir, storageRoot);
       expect(latest.sessionId).toBe('sess-other');
 
+      // Even if VS Code re-flushes the older tab later (newer mtimeMs), prefer newest message timestamp.
+      const { utimes } = await import('node:fs/promises');
+      const future = new Date(Date.now() + 60_000);
+      await utimes(oldFile, future, future);
+      const stillLatest = await readLatestVsCodeChatSession(wsDir, storageRoot);
+      expect(stillLatest.sessionId).toBe('sess-other');
+
       // With preferredSessionId, pinned session stays locked even when another file is newer.
       const pinned = await readLatestVsCodeChatSession(wsDir, storageRoot, {
         preferredSessionId: 'sess-old'
