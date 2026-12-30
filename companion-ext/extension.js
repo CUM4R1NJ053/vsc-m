@@ -11,9 +11,9 @@ const { spawn } = require('node:child_process');
 
 const EXT_VERSION = (() => {
   try {
-    return JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version || '0.3.5';
+    return JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version || '0.3.6';
   } catch {
-    return '0.3.5';
+    return '0.3.6';
   }
 })();
 const HOST_PORT = 8765;
@@ -116,7 +116,9 @@ const STRINGS = {
     stateOff: 'DESACTIVADO',
     langPickTitle: 'Idioma de VSC Mobile Bridge',
     langAuto: 'Auto (seguir idioma de VS Code)',
-    langChanged: 'Idioma actualizado: {name}'
+    langChanged: 'Idioma actualizado: {name}',
+    actEditing: 'Editando {file}',
+    actSaved: 'Guardado {file}'
   },
   en: {
     keyLabel: 'Key',
@@ -209,7 +211,9 @@ const STRINGS = {
     stateOff: 'DISABLED',
     langPickTitle: 'VSC Mobile Bridge Language',
     langAuto: 'Auto (follow VS Code language)',
-    langChanged: 'Language updated: {name}'
+    langChanged: 'Language updated: {name}',
+    actEditing: 'Editing {file}',
+    actSaved: 'Saved {file}'
   }
 };
 
@@ -260,6 +264,43 @@ let termClearSeq = 0;
 let termCwd = '';
 let recentMobileCmds = [];
 let warnedNoShellInt = false;
+
+// Fast model cache & lightweight live desktop activity buffer
+const MODELS_CACHE_TTL_MS = 60_000;
+const MAX_LIVE_ACTIVITY = 40;
+let modelsCache = { at: 0, list: [] };
+let liveActivitySeq = 0;
+let liveActivityEvents = [];
+const editDebounceTimers = new Map();
+const IGNORED_ACTIVITY_RE = /(?:^|[\\/])(node_modules|\.git|\.vsc-bridge|dist|build)(?:[\\/]|$)/i;
+
+function recordLiveActivity(kind, label, done = false) {
+  const cleanLabel = String(label || '').replace(/\s+/g, ' ').trim().slice(0, 110);
+  if (!cleanLabel) return;
+  const last = liveActivityEvents[liveActivityEvents.length - 1];
+  if (last && last.kind === kind && last.label === cleanLabel) {
+    last.done = Boolean(done);
+    last.ts = Date.now();
+    liveActivitySeq += 1;
+    last.seq = liveActivitySeq;
+    return;
+  }
+  liveActivitySeq += 1;
+  liveActivityEvents.push({ seq: liveActivitySeq, kind, label: cleanLabel, done: Boolean(done), ts: Date.now() });
+  if (liveActivityEvents.length > MAX_LIVE_ACTIVITY) {
+    liveActivityEvents.splice(0, liveActivityEvents.length - MAX_LIVE_ACTIVITY);
+  }
+}
+
+function relWorkspaceFile(fsPath) {
+  const ws = getWorkspacePath();
+  if (!ws || !fsPath) return '';
+  const rel = path.relative(ws, fsPath);
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return '';
+  const norm = rel.replace(/\\/g, '/');
+  if (IGNORED_ACTIVITY_RE.test(norm)) return '';
+  return norm;
+}
 
 // Fallback real-time mirror for terminals without VS Code shellIntegration
 // (e.g. Windows 10 LTSB Build 14393 / legacy ConHost without ConPTY).
@@ -696,8 +737,11 @@ function sendJson(res, status, body) {
   res.end(JSON.stringify(body));
 }
 
-async function listRegisteredModels() {
+async function listRegisteredModels(forceFresh = false) {
   if (!vscode.lm || typeof vscode.lm.selectChatModels !== 'function') return [];
+  if (!forceFresh && modelsCache.list.length > 0 && Date.now() - modelsCache.at < MODELS_CACHE_TTL_MS) {
+    return modelsCache.list;
+  }
   const models = await vscode.lm.selectChatModels();
   const seen = new Set();
   const out = [];
@@ -712,6 +756,9 @@ async function listRegisteredModels() {
       family: m.family,
       name: m.name || identifier
     });
+  }
+  if (out.length > 0) {
+    modelsCache = { at: Date.now(), list: out };
   }
   return out;
 }
@@ -728,9 +775,9 @@ async function resolveModelSelector(input) {
   const raw = String(input).trim();
   if (!raw) return null;
 
-  const models = await listRegisteredModels();
-  const exact = models.find((m) => m.identifier === raw || m.id === raw);
-  if (exact) return { vendor: exact.vendor, id: exact.id };
+  // Fast path: check cached models synchronously and avoid a ~1.5s selectChatModels() roundtrip on every send.
+  const cachedExact = modelsCache.list.find((m) => m.identifier === raw || m.id === raw);
+  if (cachedExact) return { vendor: cachedExact.vendor, id: cachedExact.id };
 
   const slashIdx = raw.indexOf('/');
   if (slashIdx > 0) {
@@ -739,6 +786,10 @@ async function resolveModelSelector(input) {
       id: raw.slice(slashIdx + 1)
     };
   }
+
+  const models = await listRegisteredModels();
+  const exact = models.find((m) => m.identifier === raw || m.id === raw);
+  if (exact) return { vendor: exact.vendor, id: exact.id };
   return { id: raw };
 }
 
@@ -765,9 +816,18 @@ function handleRequest(req, res) {
   }
 
   if (req.method === 'GET' && urlPath === '/models') {
-    listRegisteredModels()
+    const fresh = /[?&]fresh=1\b/.test(req.url || '');
+    listRegisteredModels(fresh)
       .then((models) => sendJson(res, 200, { ok: true, models }))
       .catch((err) => sendJson(res, 500, { ok: false, error: err.message }));
+    return;
+  }
+
+  if (req.method === 'GET' && urlPath === '/activity/live') {
+    const qs = new URL(req.url || '/', 'http://127.0.0.1').searchParams;
+    const since = Number(qs.get('since') || '0') || 0;
+    const events = liveActivityEvents.filter((ev) => ev.seq > since);
+    sendJson(res, 200, { ok: true, seq: liveActivitySeq, events });
     return;
   }
 
@@ -1637,6 +1697,9 @@ function registerTerminalListeners(context) {
         if (cmdLine && !fromMobile) {
           appendTermOutput(`\n[VS Code · ${termName}] > ${cmdLine}\n`);
         }
+        if (cmdLine) {
+          recordLiveActivity('tool', cmdLine, false);
+        }
         try {
           const stream = event.execution.read();
           for await (const data of stream) {
@@ -1653,9 +1716,45 @@ function registerTerminalListeners(context) {
     context.subscriptions.push(
       vscode.window.onDidEndTerminalShellExecution((event) => {
         const code = event.exitCode;
+        const cmdLine = event.execution?.commandLine?.value || '';
+        if (cmdLine) {
+          recordLiveActivity('tool', cmdLine, true);
+        }
         if (typeof code === 'number' && code !== 0) {
           appendTermOutput(`\n[exit ${code}]\n`);
         }
+      })
+    );
+  }
+
+  if (typeof vscode.workspace.onDidChangeTextDocument === 'function') {
+    context.subscriptions.push(
+      vscode.workspace.onDidChangeTextDocument((event) => {
+        if (!event.document || event.document.uri?.scheme !== 'file') return;
+        if (!event.contentChanges || event.contentChanges.length === 0) return;
+        const rel = relWorkspaceFile(event.document.uri.fsPath);
+        if (!rel || editDebounceTimers.has(rel)) return;
+        const timer = setTimeout(() => {
+          editDebounceTimers.delete(rel);
+          recordLiveActivity('edit', t('actEditing', { file: rel }), false);
+        }, 500);
+        editDebounceTimers.set(rel, timer);
+      })
+    );
+  }
+
+  if (typeof vscode.workspace.onDidSaveTextDocument === 'function') {
+    context.subscriptions.push(
+      vscode.workspace.onDidSaveTextDocument((doc) => {
+        if (!doc || doc.uri?.scheme !== 'file') return;
+        const rel = relWorkspaceFile(doc.uri.fsPath);
+        if (!rel) return;
+        const pendingTimer = editDebounceTimers.get(rel);
+        if (pendingTimer) {
+          clearTimeout(pendingTimer);
+          editDebounceTimers.delete(rel);
+        }
+        recordLiveActivity('edit', t('actSaved', { file: rel }), true);
       })
     );
   }
@@ -1715,6 +1814,8 @@ function activate(context) {
 
 async function deactivate() {
   if (statusTimer) clearInterval(statusTimer);
+  for (const timer of editDebounceTimers.values()) clearTimeout(timer);
+  editDebounceTimers.clear();
   stopTranscriptMirror(true);
   await stopAll(true);
 }

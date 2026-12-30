@@ -50,7 +50,7 @@ flowchart LR
     Phone["Android App (Capacitor + Preact)\nor Mobile Chrome (port 5173)"]
     Transport["USB (adb reverse) / Private LAN (debug)\nor Microsoft Dev Tunnel / Tailscale (wss://)"]
     Host["Node.js Host (host/server.mjs)\nSecurity Gate + Port 8765"]
-    Ext["VS Code Extension\ncompanion-ext (v0.3.5, 127.0.0.1)"]
+    Ext["VS Code Extension\ncompanion-ext (v0.3.6, 127.0.0.1)"]
     VSC["Desktop VS Code (>= 1.90)\nChat, Models & Terminal"]
     Alerts["Optional Local Alerts\nor ntfy Push (https://)"]
 
@@ -87,9 +87,9 @@ Read [SECURITY.md](SECURITY.md) (English) · [docs/SECURITY.md](docs/SECURITY.md
 
 ### Option A: GitHub Releases (pre-built)
 
-Download the latest signed pre-release ([**`v0.1.0-beta.3`**](https://github.com/CUM4R1NJ053/vsc-m/releases/tag/v0.1.0-beta.3)) or browse all [**Releases**](https://github.com/CUM4R1NJ053/vsc-m/releases):
+Download the latest signed pre-release ([**`v0.1.0-beta.4`**](https://github.com/CUM4R1NJ053/vsc-m/releases/tag/v0.1.0-beta.4)) or browse all [**Releases**](https://github.com/CUM4R1NJ053/vsc-m/releases):
 - `vsc-mobile-release.apk` *(signed APK; if upgrading from an older debug APK, uninstall the debug APK once first)*
-- `vsc-mobile-bridge-0.3.5.vsix` (install with `code --install-extension vsc-mobile-bridge-0.3.5.vsix --force`)
+- `vsc-mobile-bridge-0.3.6.vsix` (install with `code --install-extension vsc-mobile-bridge-0.3.6.vsix --force`)
 - `SHA256SUMS.txt` (verify checksums before installing)
 
 Signing certificate SHA-256 fingerprint: `2B:8B:25:24:54:FD:AE:56:99:4B:D5:BF:C7:BB:86:3A:37:F4:44:D3:A5:2F:CC:F1:33:11:D8:10:8A:30:FD:EF`
@@ -105,11 +105,11 @@ Then reload VS Code (`Ctrl+Shift+P` → `Developer: Reload Window`), click `VSC 
    npm install
    ```
 
-2. **Package and install the VS Code extension (`v0.3.5`):**
+2. **Package and install the VS Code extension (`v0.3.6`):**
    - **Cross-platform (Windows, macOS, Linux, Node 22+):**
      ```bash
      node scripts/package-vsix.mjs
-     code --install-extension "dist/vsc-mobile-bridge-0.3.5.vsix" --force
+     code --install-extension "dist/vsc-mobile-bridge-0.3.6.vsix" --force
      ```
    - **Windows PowerShell shortcut (packages + installs in one step):**
      ```powershell
@@ -162,7 +162,7 @@ Then reload VS Code (`Ctrl+Shift+P` → `Developer: Reload Window`), click `VSC 
 | :--- | :--- |
 | `src/` | Preact + TypeScript mobile UI, AHP client, offline queue, local alerts, unit tests |
 | `host/` | Node.js AHP server (`server.mjs`), remote-control API (`remote-control.mjs`), security & E2E tests |
-| `companion-ext/` | VS Code extension (`local.vsc-mobile-bridge` `v0.3.5`) for 1-click lifecycle and loopback bridge |
+| `companion-ext/` | VS Code extension (`local.vsc-mobile-bridge` `v0.3.6`) for 1-click lifecycle and loopback bridge |
 | `android/` | Capacitor `8.7.1` Android project (`minSdk=29`, `targetSdk=36`, release loopback network config) |
 | `scripts/` | Cross-platform `.vsix` packager (`package-vsix.mjs`), PowerShell installer, SDK pin checker, setup helper |
 | `docs/` | Guides (`INSTALLATION`, `CONNECTIONS`, `ARCHITECTURE`, `SECURITY`, `TROUBLESHOOTING`, `ROADMAP`) and screenshots |

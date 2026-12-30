@@ -5,6 +5,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.1.0-beta.4] - 2026-12-30
+
+> Signed Android APK pre-release. Companion VS Code extension version: `0.3.6`. Android `versionName "1.0"` / `versionCode 1`.
+
+### Performance & Live Activity
+- **Faster VS Code bridge (`companion-ext` `0.3.6`):** cached `vscode.lm.selectChatModels()` for 60 s and added a fast path for `vendor/id` selectors, cutting ~1.5 s per sent message.
+- **Real-time desktop activity streaming:** added loopback `GET /activity/live?since=<seq>` in `companion-ext` (document edits/saves and terminal commands via stable APIs) and native AHP WebSocket push (`chat/activityChanged` + `chat/backgroundWorkSet`) in `host/server.mjs` so live steps appear immediately on mobile without waiting for `/api/overview`.
+- **Stat-cached session watcher & faster sync:** cached `sessionId -> filePath` and skipped `JSON.parse` when `mtimeMs` and `size` are unchanged (40.8 ms cold → 1.37 ms hot), reduced `fs.watch` debounce to `60 ms`, and enabled adaptive `350 ms` polling while a turn is active (`1500 ms` idle).
+- **Lighter `/api/overview`:** increased Git diff cache TTL to `10 s` (still invalidated immediately on approve/reject and supporting `?fresh=1`) and skipped `git diff --numstat` when working tree is clean.
+- **Clearer mobile live status:** displayed live `chatState.activity` and elapsed seconds directly inside the Chat streaming bar (works even in `Lite` mode), read WebSocket-pushed steps first, and added a brief hint after `8 s` explaining VS Code `1.108`'s `onWillSaveState` flush interval (~10–60 s) vs instant word-by-word streaming in `FreeLLMAPI`.
+
 ## [0.1.0-beta.3] - 2026-12-30
 
 > First **signed** Android APK pre-release. Companion VS Code extension version: `0.3.5`. Android `versionName "1.0"` / `versionCode 1`.

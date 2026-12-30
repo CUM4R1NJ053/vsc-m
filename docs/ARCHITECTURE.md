@@ -11,7 +11,7 @@ flowchart LR
     M["Teléfono Android 10–16+\n(Preact + Vite + TS + Capacitor 8.7.1)"]
     W["WebSocket JSON-RPC\nws://127.0.0.1:8765 (USB)\no wss:// (Tailscale/remoto)"]
     H["host/server.mjs\nNode 22 + @ahpd/sdk@0.17.1"]
-    E["companion-ext/\nlocal.vsc-mobile-bridge v0.3.5\n(127.0.0.1 + Bearer token)"]
+    E["companion-ext/\nlocal.vsc-mobile-bridge v0.3.6\n(127.0.0.1 + Bearer token)"]
     V["VS Code 1.90–1.128.x\n(Chat + modelos + terminal)"]
     Q["hermes.agente-vsc\n(cola opcional)"]
     F["FreeLLMAPI local\n(/v1/chat/completions)"]
@@ -55,7 +55,7 @@ flowchart LR
 - **`host/e2e-smoke.mjs`:** prueba end-to-end real por WebSocket usando carpetas temporales y mocks HTTP (auth fija/rotación, `401/403`, bloqueo `.env`, streaming/cancelación, cola `agente-vsc`, historial multi-turno, terminal con `cwd`, sync 2 vías de chat/modelo/terminal y manejo de `HTTP 500`).
 
 ### 3. Extensión puente de VS Code (`companion-ext/`)
-- **`companion-ext/package.json` (`0.3.5`):** registra comandos `vscMobileBridge.{menu,start,stop,restart,mirrorTerminal,status,toggleLanguage}` y ajustes `autoStart` / `allowLan` / `projectPath` / `language`.
+- **`companion-ext/package.json` (`0.3.6`):** registra comandos `vscMobileBridge.{menu,start,stop,restart,mirrorTerminal,status,toggleLanguage}` y ajustes `autoStart` / `allowLan` / `projectPath` / `language`.
 - **`companion-ext/extension.js`:**
   - Ciclo de vida 1-click desde la barra inferior (`VSC Mobile: ON / PARCIAL / OFF`).
   - Lanza y detiene `host/server.mjs`, `vite`, `adb nodaemon server` + `adb reverse` (`5173` y `8765`) y `devtunnel` (exigiendo `AHP_HOST_TOKEN >= 16` caracteres y sesión iniciada).
@@ -78,7 +78,7 @@ flowchart LR
 vsc-m/
 ├── src/                      # App móvil Preact + TypeScript, notificaciones locales y tests
 ├── host/                     # Host AHP (server.mjs), control remoto (remote-control.mjs), seguridad y E2E
-├── companion-ext/            # Extensión puente y control 1-click de VS Code (v0.3.5)
+├── companion-ext/            # Extensión puente y control 1-click de VS Code (v0.3.6)
 ├── android/                  # Proyecto Android generado por Capacitor 8.7.1
 ├── scripts/                  # check-android-sdk.mjs, pack-extension.ps1, package-vsix.mjs, setup.mjs
 ├── templates/                # Plantilla copilot-instructions.md

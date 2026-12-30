@@ -2,7 +2,7 @@
   "name": "vsc-mobile-bridge",
   "displayName": "VSC Mobile Bridge",
   "description": "One-click local controller and loopback bridge (127.0.0.1) for VSC Mobile: manage the AHP host, Vite, and ADB reverse tunnels, and sync chat, models, and terminals in VS Code 1.90+.",
-  "version": "0.3.5",
+  "version": "0.3.6",
   "publisher": "local",
   "license": "MIT",
   "homepage": "https://github.com/CUM4R1NJ053/vsc-m#readme",

@@ -25,7 +25,7 @@ Esta guía separa tres caminos claros: **descarga rápida**, **instalación avan
 
 ## 1. Descarga rápida (usuarios finales)
 
-> **Estado actual:** existe el pre-release firmado [**`v0.1.0-beta.3`**](https://github.com/CUM4R1NJ053/vsc-m/releases/tag/v0.1.0-beta.3) con `vsc-mobile-release.apk` y `vsc-mobile-bridge-0.3.5.vsix` (si vienes del APK debug anterior, desinstálalo una sola vez antes de instalar el firmado).
+> **Estado actual:** existe el pre-release firmado [**`v0.1.0-beta.4`**](https://github.com/CUM4R1NJ053/vsc-m/releases/tag/v0.1.0-beta.4) con `vsc-mobile-release.apk` y `vsc-mobile-bridge-0.3.6.vsix` (si vienes del APK debug anterior, desinstálalo una sola vez antes de instalar el firmado).
 
 Si prefieres descargar un artefacto recién compilado desde GitHub Actions:
 
@@ -49,7 +49,7 @@ cd vsc-m
 npm install
 ```
 
-### Paso 2: Instalar la extensión de VS Code (`v0.3.5`)
+### Paso 2: Instalar la extensión de VS Code (`v0.3.6`)
 
 En **Windows (PowerShell)**, desde la raíz del proyecto:
 
@@ -119,7 +119,7 @@ adb reverse tcp:8765 tcp:8765
 | `npm test` | Corre las pruebas unitarias, i18n y de seguridad con Vitest |
 | `npm run test:e2e` | Corre la suite E2E WebSocket (`host/e2e-smoke.mjs`) en carpetas temporales aisladas |
 | `npm run build` | Compila la app web de producción en `dist/` (`es2020`, `chrome77`) |
-| `npm run package:vsix` | Genera `dist/vsc-mobile-bridge-0.3.5.vsix` en Node 22+ sin dependencias externas |
+| `npm run package:vsix` | Genera `dist/vsc-mobile-bridge-0.3.6.vsix` en Node 22+ sin dependencias externas |
 | `npm run check:android` | Verifica que `android/variables.gradle` conserve `minSdkVersion=29` y `targetSdkVersion=36` |
 | `npm run cap:sync` | Ejecuta `cap sync android` (usar `CAP_ENV=dev` para dev loopback/LAN) |
 

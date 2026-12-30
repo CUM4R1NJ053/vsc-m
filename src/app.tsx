@@ -1483,6 +1483,24 @@ export function App() {
   }, [agents, modelQuery]);
 
   const activeTurn = chatState?.activeTurn;
+  const [liveElapsedSec, setLiveElapsedSec] = useState(0);
+  useEffect(() => {
+    if (!activeTurn?.startedAt) {
+      setLiveElapsedSec(0);
+      return;
+    }
+    const startMs = Date.parse(activeTurn.startedAt) || Date.now();
+    const update = () => setLiveElapsedSec(Math.max(0, Math.floor((Date.now() - startMs) / 1000)));
+    update();
+    const timer = setInterval(update, 1000);
+    return () => clearInterval(timer);
+  }, [activeTurn?.id, activeTurn?.startedAt]);
+  const wsLiveWork = chatState?.backgroundWork?.find((w) => w.id === 'vsc-live-steps');
+  const wsLiveStepsRaw = wsLiveWork?._meta?.steps;
+  const wsLiveSteps: ChatActivityStep[] =
+    activeTurn && wsLiveWork?._meta?.turnId === activeTurn.id && Array.isArray(wsLiveStepsRaw)
+      ? (wsLiveStepsRaw as ChatActivityStep[])
+      : [];
   const currentAgent = agents.find((a) => a.provider === selectedProvider);
   const currentChipLabel =
     status !== 'connected'
@@ -1921,7 +1939,17 @@ export function App() {
                 );
               })}
               {activeTurn && (() => {
-                const liveSteps: ChatActivityStep[] = chatActivity[activeTurn.id]?.steps ?? [];
+                const liveSteps: ChatActivityStep[] =
+                  wsLiveSteps.length > 0 ? wsLiveSteps : (chatActivity[activeTurn.id]?.steps ?? []);
+                const liveText = extractTurnText(activeTurn.responseParts);
+                const liveLabel =
+                  chatState?.activity ||
+                  liveSteps[liveSteps.length - 1]?.label ||
+                  tx('turnResponding');
+                const showFlushHint =
+                  selectedProvider === 'vscode-chat' &&
+                  liveText === '—' &&
+                  liveElapsedSec >= 8;
                 return (
                   <div class="turn-group">
                     <div class="user-bubble">{activeTurn.message.text}</div>
@@ -1929,7 +1957,8 @@ export function App() {
                       <div class="streaming-bar">
                         <span class="status-dot connecting" />
                         <span>
-                          {activeTurn.message.model?.id || currentChipLabel} · {tx('turnResponding')}
+                          {activeTurn.message.model?.id || currentChipLabel} · {liveLabel}
+                          {liveElapsedSec >= 2 ? ` (${liveElapsedSec}s)` : ''}
                         </span>
                       </div>
                       {liveSteps.length > 0 && (
@@ -1953,12 +1982,13 @@ export function App() {
                         </details>
                       )}
                       <RichText
-                        text={
-                          extractTurnText(activeTurn.responseParts) === '—'
-                            ? tx('turnStarting')
-                            : extractTurnText(activeTurn.responseParts)
-                        }
+                        text={liveText === '—' ? tx('turnStarting') : liveText}
                       />
+                      {showFlushHint && (
+                        <div class="muted" style={{ fontSize: '12px', lineHeight: 1.4 }}>
+                          {tx('turnWaitingVsCode', { s: liveElapsedSec })}
+                        </div>
+                      )}
                     </div>
                   </div>
                 );

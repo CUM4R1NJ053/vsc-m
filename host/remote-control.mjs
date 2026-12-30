@@ -49,7 +49,7 @@ export function assessCommandRisk(command) {
 }
 
 const DEFAULT_GIT_TIMEOUT_MS = 20_000;
-const DIFF_CACHE_TTL_MS = 2_500;
+const DIFF_CACHE_TTL_MS = 10_000;
 const gitQueues = new Map();
 const diffCache = new Map();
 
@@ -136,6 +136,12 @@ export async function getWorkspaceDiffs(workspaceDir, { blockedRe, bypassCache =
   if (!statusRes.ok) {
     return { ok: false, isGitRepo: false, error: statusRes.stderr.trim() || 'No es un repositorio Git', files: [] };
   }
+  const tokens = statusRes.stdout.split('\0').filter(Boolean);
+  if (tokens.length === 0) {
+    const emptyVal = { ok: true, isGitRepo: true, files: [] };
+    diffCache.set(cacheKey, { at: Date.now(), value: emptyVal });
+    return emptyVal;
+  }
   const unstagedStat = await runGit(workspaceDir, ['diff', '--numstat']);
   const stagedStat = await runGit(workspaceDir, ['diff', '--cached', '--numstat']);
   const counts = new Map();
@@ -146,7 +152,6 @@ export async function getWorkspaceDiffs(workspaceDir, { blockedRe, bypassCache =
     }
   }
 
-  const tokens = statusRes.stdout.split('\0').filter(Boolean);
   const files = [];
   for (let i = 0; i < tokens.length; i += 1) {
     const entry = tokens[i];
@@ -821,7 +826,8 @@ export async function handleRemoteApi({
   try {
     if (req.method === 'GET' && urlPath === '/api/overview') {
       const since = Number(searchParams.get('since') || '0') || 0;
-      const diffs = await getWorkspaceDiffs(workspaceDir, { blockedRe });
+      const bypassCache = searchParams.get('fresh') === '1';
+      const diffs = await getWorkspaceDiffs(workspaceDir, { blockedRe, bypassCache });
       const extra = typeof extraOverview === 'function' ? (extraOverview() || {}) : {};
       sendJson(res, 200, {
         ok: true,
@@ -846,7 +852,8 @@ export async function handleRemoteApi({
     }
 
     if (req.method === 'GET' && urlPath === '/api/diffs') {
-      const diffs = await getWorkspaceDiffs(workspaceDir, { blockedRe });
+      const bypassCache = searchParams.get('fresh') === '1';
+      const diffs = await getWorkspaceDiffs(workspaceDir, { blockedRe, bypassCache });
       sendJson(res, diffs.ok ? 200 : 400, diffs);
       return true;
     }

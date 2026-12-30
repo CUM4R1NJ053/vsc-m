@@ -10,7 +10,7 @@ Estado actual del proyecto, separando qué ya funciona, qué está en curso y qu
 - **Listo:**
   - Cliente Preact + Vite + TypeScript + Capacitor `8.7.1` (`minSdkVersion=29`, `targetSdkVersion=36`).
   - Host AHP Node 22 (`host/server.mjs`) con clave fija de **8 dígitos** (`.vsc-bridge/host-auth.json`, `--rotate-key`), `AHP_HOST_BIND` opt-in para LAN y `AHP_ALLOWED_ORIGINS`.
-  - Extensión puente `companion-ext/` `v0.3.5` con control a 1 click (`ON / PARCIAL / OFF`), clave oculta fuera del panel (solo visible al abrir el menú o estado), URL USB/LAN, toggle `allowLan`, cambio de idioma (`auto`/`es`/`en`), auto-inicio y espejo de terminal (`shellIntegration` + `Start-Transcript`).
+  - Extensión puente `companion-ext/` `v0.3.6` con control a 1 click (`ON / PARCIAL / OFF`), clave oculta fuera del panel (solo visible al abrir el menú o estado), caché de modelos (60 s), feed `/activity/live`, URL USB/LAN, toggle `allowLan`, cambio de idioma (`auto`/`es`/`en`), auto-inicio y espejo de terminal (`shellIntegration` + `Start-Transcript`).
   - Cambio de idioma `ES | EN` en la app móvil (`src/i18n.ts`).
   - Conexión inalámbrica directa por **red local / LAN** sin cable USB ni ADB (probada en vivo en Infinix X6525 Android 13).
   - CI principal `.github/workflows/ci.yml` en verde generando `app-debug.apk`, `app-release-unsigned.apk` y `vsc-mobile-bridge-vsix` con pruebas unitarias/seguridad (`Vitest`) y suite E2E WebSocket (Linux + Windows).
@@ -29,7 +29,7 @@ Estado actual del proyecto, separando qué ya funciona, qué está en curso y qu
   - Panel de avance en vivo y planes (barra de progreso, pasos numerados y comentarios con reenvío opcional a VS Code).
   - Alertas de solo 2 eventos (`Tarea terminada` / `Necesito tu ayuda`) con `@capacitor/local-notifications@8.3.2` y push opcional `$0` vía `ntfy`.
   - Job opcional `build-android-release-signed` en `.github/workflows/ci.yml` (`vars.ENABLE_SIGNED_RELEASE == 'true'` y secrets `ANDROID_KEYSTORE_*`).
-  - Pre-release firmado **`v0.1.0-beta.3`** publicado con `vsc-mobile-release.apk` (CI `52804139055` en verde), `vsc-mobile-bridge-0.3.5.vsix` y `SHA256SUMS.txt`.
+  - Pre-release firmado **`v0.1.0-beta.4`** con streaming de pasos en vivo por WebSocket (`chat/activityChanged` + `chat/backgroundWorkSet`), caché de `chatSessions` y `vsc-mobile-bridge-0.3.6.vsix`.
   - Capturas reales (incluida barra inferior de VS Code `docs/assets/screenshot-vscode-ext.png` sin clave) y `demo.gif` verificados en Android `13` (`Infinix X6525`).
 - **Pendiente:**
   - Matriz adicional en dispositivos Android `10`, `14` y `16`.
