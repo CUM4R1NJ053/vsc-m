@@ -416,16 +416,40 @@ function extractActivitySteps(parts, completed) {
   return deduped.slice(-16);
 }
 
-function extractVsCodeRequest(req) {
+function extractResponseMarkdown(parts) {
+  let out = '';
+  for (const p of parts) {
+    if (!p || typeof p !== 'object') continue;
+    if (!p.kind && typeof p.value === 'string') {
+      out += p.value;
+    } else if (p.kind === 'inlineReference') {
+      const refName =
+        (typeof p.name === 'string' && p.name.trim()) ||
+        uriBasename(p.inlineReference);
+      if (refName) out += `\`${refName}\``;
+    }
+  }
+  return out;
+}
+
+export function extractVsCodeRequest(req, { historical = false } = {}) {
   const parts = Array.isArray(req?.response) ? req.response : [];
-  // Exclude structured non-markdown parts (e.g. kind: 'thinking') that also carry a string `value`.
-  const responseText = parts
-    .filter((p) => p && !p.kind && typeof p.value === 'string')
-    .map((p) => p.value)
-    .join('');
+  // Exclude structured non-markdown parts (e.g. kind: 'thinking') that also carry a string `value`,
+  // while preserving inline file references as inline code so sentences do not show "(, , )".
+  const responseText = extractResponseMarkdown(parts);
   const stateVal = req?.modelState?.value;
   const errorMsg = req?.result?.errorDetails?.message || '';
-  const completed = stateVal === 1 || stateVal === 2 || stateVal === 3 || Boolean(req?.modelState?.completedAt) || Boolean(errorMsg);
+  const hasFinalResult = Boolean(req?.result?.timings || req?.result?.errorDetails);
+  // VS Code 1.108 serializes in-flight requests (Pending=0 / NeedsInput=4) as
+  // { value: 2, completedAt: Date.now() } on disk! Do NOT treat value=2 without a final
+  // result as finished/cancelled during live tracking, or we prematurely close the turn empty.
+  const cancelled = stateVal === 2 && (historical || hasFinalResult || req?.isCanceled === true);
+  const completed =
+    stateVal === 1 ||
+    stateVal === 3 ||
+    cancelled ||
+    Boolean(errorMsg) ||
+    (stateVal !== 0 && stateVal !== 2 && stateVal !== 4 && Boolean(req?.modelState?.completedAt));
   const activitySteps = extractActivitySteps(parts, completed);
   return {
     requestId: String(req?.requestId || ''),
@@ -436,7 +460,8 @@ function extractVsCodeRequest(req) {
     activitySteps,
     activitySig: JSON.stringify(activitySteps),
     completed,
-    cancelled: stateVal === 2,
+    cancelled,
+    stateVal: typeof stateVal === 'number' ? stateVal : null,
     errorMsg: errorMsg || (stateVal === 3 ? 'Error en la respuesta de VS Code.' : '')
   };
 }
@@ -1631,7 +1656,13 @@ async function createAgents(options, workspaceDir, remoteControl = {}) {
               initialized = true;
               const recent = snap.requests.slice(-15);
               for (const req of recent) {
-                if (req.text) startOrUpdatePcTurn(req, snap.sessionId);
+                if (!req.text) continue;
+                // On initial history load, finalize VS Code's serialized value=2 (ambiguous in-flight/cancelled)
+                // entries so old interrupted PC turns do not spin forever as active.
+                const initReq = req.stateVal === 2 && !req.completed
+                  ? { ...req, completed: true, cancelled: true, activitySteps: req.activitySteps.map((s) => ({ ...s, done: true })) }
+                  : req;
+                startOrUpdatePcTurn(initReq, snap.sessionId);
               }
               if (!titleLocked && recent[0]?.text) {
                 setTitleLocal(titleFromPrompt(recent[0].text));

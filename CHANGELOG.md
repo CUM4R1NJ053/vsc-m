@@ -5,6 +5,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- **Premature empty turn completion on VS Code `1.108`:** VS Code `1.108` serializes in-flight requests (`Pending=0` / `NeedsInput=4`) to `chatSessions/*.json` as `{ value: 2, completedAt: Date.now() }` without `result.timings`. `extractVsCodeRequest()` now ignores `value: 2` as finished/cancelled during live tracking unless a final `result.timings` or `result.errorDetails` is present (while still finalizing historical `value: 2` entries on initial load).
+- **Inline file references in VS Code replies:** `extractVsCodeRequest()` now preserves `kind: "inlineReference"` parts as inline code (e.g. `` `tsconfig.json` ``, `` `package.json` ``) instead of leaving blank `(, , )` gaps.
+
 ## [0.1.0-beta.4] - 2026-12-30
 
 > Signed Android APK pre-release. Companion VS Code extension version: `0.3.6`. Android `versionName "1.0"` / `versionCode 1`.

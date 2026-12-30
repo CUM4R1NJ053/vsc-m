@@ -16,7 +16,7 @@ import {
   getWorkspaceDiffs,
   rejectFileDiff
 } from './remote-control.mjs';
-import { readLatestVsCodeChatSession, startLocalHost } from './server.mjs';
+import { extractVsCodeRequest, readLatestVsCodeChatSession, startLocalHost } from './server.mjs';
 
 const BLOCKED_RE = /^(\.env(\..+)?|.*\.(jks|keystore|pem|p12|pfx)|id_rsa.*)$/i;
 
@@ -367,5 +367,56 @@ describe('command approvals, task plans, and alerts', () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  });
+
+  it('does not prematurely close VS Code 1.108 in-flight value=2 requests and renders inline references', () => {
+    const inFlight = extractVsCodeRequest({
+      requestId: 'req-inflight',
+      timestamp: Date.now(),
+      message: { text: 'Revisa el código' },
+      modelState: { value: 2, completedAt: Date.now() },
+      response: []
+    });
+    expect(inFlight.completed).toBe(false);
+    expect(inFlight.cancelled).toBe(false);
+
+    const cancelled = extractVsCodeRequest({
+      requestId: 'req-cancelled',
+      timestamp: Date.now(),
+      message: { text: 'Cancela esto' },
+      modelState: { value: 2, completedAt: Date.now() },
+      result: { timings: { totalElapsed: 1200 } },
+      response: []
+    });
+    expect(cancelled.completed).toBe(true);
+    expect(cancelled.cancelled).toBe(true);
+
+    const historical = extractVsCodeRequest({
+      requestId: 'req-hist',
+      timestamp: Date.now(),
+      message: { text: 'Viejo' },
+      modelState: { value: 2, completedAt: Date.now() },
+      response: []
+    }, { historical: true });
+    expect(historical.completed).toBe(true);
+    expect(historical.cancelled).toBe(true);
+
+    const done = extractVsCodeRequest({
+      requestId: 'req-done',
+      timestamp: Date.now(),
+      message: { text: 'Revisa' },
+      modelState: { value: 1, completedAt: Date.now() },
+      result: { timings: { totalElapsed: 2400 } },
+      response: [
+        { value: 'Revisando (' },
+        { kind: 'inlineReference', inlineReference: { fsPath: 'C:\\repo\\tsconfig.json' } },
+        { value: ', ' },
+        { kind: 'inlineReference', inlineReference: { fsPath: 'C:\\repo\\package.json' } },
+        { value: ')' }
+      ]
+    });
+    expect(done.completed).toBe(true);
+    expect(done.cancelled).toBe(false);
+    expect(done.responseText).toBe('Revisando (`tsconfig.json`, `package.json`)');
   });
 });
