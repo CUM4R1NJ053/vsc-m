@@ -12,13 +12,11 @@ Hoja de ruta consolidada con [`docs/reports/PLAN_MAESTRO.md`](reports/PLAN_MAEST
   - Host AHP Node 22 (`host/server.mjs`) con clave fija de **8 dígitos** (`.vsc-bridge/host-auth.json`, `--rotate-key`), `AHP_HOST_BIND` opt-in para LAN y `AHP_ALLOWED_ORIGINS`.
   - Extensión puente `companion-ext/` `v0.3.3` con control a 1 click (`ON / PARCIAL / OFF · Clave: <8 dígitos>`), URL USB/LAN visibles, toggle `allowLan`, auto-inicio y espejo de terminal (`shellIntegration` + `Start-Transcript`).
   - Conexión inalámbrica directa por **red local / LAN** sin cable USB ni ADB (probada en vivo en Infinix X6525 Android 13, envío de mensajes funcional).
-  - CI principal `.github/workflows/ci.yml` en verde generando `app-debug.apk` y `app-release-unsigned.apk` (eliminados duplicados rotos `Build_apk.yml` y `android.yml`) + 12 pruebas unitarias + suite E2E WebSocket multiplataforma (Linux + Windows).
-  - `scripts/pack-extension.ps1` compatible con PowerShell 5.1 y lectura dinámica de versión desde `package.json`.
+  - CI principal `.github/workflows/ci.yml` en verde generando `app-debug.apk`, `app-release-unsigned.apk` y `vsc-mobile-bridge-vsix` + **`22` pruebas unitarias/seguridad** (`Vitest`) + suite E2E WebSocket multiplataforma (Linux + Windows).
+  - Workflow `.github/workflows/release.yml` listo para tags `v*` (`.apk`, `.vsix`, `SHA256SUMS.txt` y borrador de GitHub Release).
+  - `scripts/package-vsix.mjs` (pure ESM multiplataforma, sin dependencias) y `scripts/pack-extension.ps1` (PowerShell 5.1) ambos con lectura dinámica de versión e incluyendo `README.md` y `LICENSE.txt`.
 - **Por cerrar:**
-  - Corregir `scripts/package-vsix.mjs` para que funcione en Windows, Linux y macOS sin dependencias extra.
-  - Finalizar o revertir el prototipo experimental de aprobar/rechazar ediciones en `src/app.tsx` (`typecheck` en verde).
-  - Limpiar el duplicado local sin seguimiento `.github/workflows/build-apk.yml`.
-  - Unificar numeración de versiones entre `package.json`, `android/app/build.gradle`, `companion-ext/package.json` y la etiqueta visual.
+  - Unificar (o documentar explícitamente con etiquetas separadas) la numeración de versiones entre `package.json` (`0.1.0`), `android/app/build.gradle` (`versionName "1.0"`), `companion-ext/package.json` (`0.3.3`) y la etiqueta visual (`VSC-V1.0.0`).
 
 ### Fase 2 — Experiencia móvil completa y primer APK firmado (`v0.1.0`) *(En curso — base implementada)*
 - **Listo (`8ef4f25`):**
@@ -55,18 +53,8 @@ Hoja de ruta consolidada con [`docs/reports/PLAN_MAESTRO.md`](reports/PLAN_MAEST
 
 Actualmente **no existen releases publicados**. Cuando se publique el primero, se recomienda:
 
-1. **Versionado SemVer independiente y claro** (por ejemplo tags `v0.1.0`, `v0.2.0` para app/host y `ext-v0.3.2` si la extensión se publica aparte, o alinear ambas en `v0.2.0`).
-2. **Crear `CHANGELOG.md`** siguiendo [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/):
-   ```markdown
-   ## [Unreleased]
-   ### Añadido
-   ### Cambiado
-   ### Corregido
-   ### Seguridad
-
-   ## [0.1.0] - AAAA-MM-DD
-   - Primer APK firmado y extensión `.vsix` adjunta en GitHub Releases.
-   ```
+1. **Versionado SemVer independiente y claro** (por ejemplo tags `v0.1.0-beta.1`, `v0.1.0` para app/host y `0.3.3` en `companion-ext/package.json` hasta alinearlos).
+2. **`CHANGELOG.md`** ya creado en raíz siguiendo [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) — actualizarlo en cada release.
 3. **Adjuntos recomendados por cada GitHub Release:**
    - `vsc-mobile-vX.Y.Z.apk` (firmado) + `SHA256SUMS.txt`.
    - `vsc-mobile-bridge-X.Y.Z.vsix` (con `README.md` incluido).

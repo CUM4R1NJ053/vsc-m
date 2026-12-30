@@ -1,0 +1,107 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing release tag (e.g. v0.1.0-beta.1)'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  publish-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify types, unit tests, and E2E
+        run: |
+          npm run typecheck
+          npm test
+          npm run test:e2e
+
+      - name: Build web bundle and VS Code extension (.vsix)
+        run: |
+          npm run build
+          npm run package:vsix
+
+      - name: Verify Android SDK pins (minSdk 29 / targetSdk 36)
+        run: npm run check:android
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-36 build-tools;36.0.0'
+
+      - name: Build APK (signed if secrets are configured, otherwise debug pre-release)
+        id: build_apk
+        env:
+          ENABLE_SIGNED: ${{ vars.ENABLE_SIGNED_RELEASE }}
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          mkdir -p release-assets
+          cp dist/vsc-mobile-bridge-*.vsix release-assets/
+          if [ "$ENABLE_SIGNED" = "true" ] && [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
+            npx cap sync android
+            echo "$KEYSTORE_B64" | base64 -d > android/release.keystore
+            (
+              cd android
+              bash ./gradlew assembleRelease --no-daemon \
+                -Pandroid.injected.signing.store.file="$(pwd)/release.keystore" \
+                -Pandroid.injected.signing.store.password="$KEYSTORE_PASS" \
+                -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+                -Pandroid.injected.signing.key.password="$KEY_PASS"
+            )
+            rm -f android/release.keystore
+            cp android/app/build/outputs/apk/release/app-release.apk release-assets/vsc-mobile-release.apk
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            CAP_ENV=dev npx cap sync android
+            (
+              cd android
+              bash ./gradlew assembleDebug --no-daemon
+            )
+            cp android/app/build/outputs/apk/debug/app-debug.apk release-assets/vsc-mobile-debug.apk
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+          (cd release-assets && sha256sum * > SHA256SUMS.txt)
+          ls -la release-assets
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: vsc-mobile-release-assets
+          path: release-assets/*
+          retention-days: 30
+
+      - name: Create GitHub Release (tag pushes only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          prerelease: ${{ steps.build_apk.outputs.signed != 'true' || contains(github.ref_name, '-') }}
+          generate_release_notes: true
+          files: release-assets/*

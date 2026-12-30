@@ -44,7 +44,7 @@ body:
     id: versions
     attributes:
       label: Versiones
-      placeholder: "Ej.: Android 13 (Infinix Smart 8) · VS Code 1.108.2 · Extensión 0.3.1 · Node 22.14.0"
+      placeholder: "Ej.: Android 13 (Infinix X6525) · VS Code 1.108.2 · Extensión 0.3.3 · Node 22.14.0"
     validations:
       required: true
 
@@ -54,9 +54,10 @@ body:
       label: Tipo de conexión
       options:
         - Cable USB (adb reverse)
+        - Red local / Wi-Fi (LAN)
         - ADB por Wi-Fi
-        - Tailscale Personal (wss://)
-        - Otro túnel wss://
+        - Microsoft Dev Tunnel (wss://)
+        - Tailscale / otro túnel wss://
     validations:
       required: false
 

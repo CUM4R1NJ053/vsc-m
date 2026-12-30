@@ -1,6 +1,16 @@
 {
   "name": "vsc-mobile-ahp",
   "version": "0.1.0",
+  "description": "Self-hosted Android remote control for VS Code agents, Git diffs, command approvals, and integrated terminal over AHP.",
+  "homepage": "https://github.com/CUM4R1NJ053/vsc-m#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/CUM4R1NJ053/vsc-m.git"
+  },
+  "bugs": {
+    "url": "https://github.com/CUM4R1NJ053/vsc-m/issues"
+  },
+  "author": "Jose Cumarin (CUM4R1NJ053)",
   "private": true,
   "type": "module",
   "engines": {

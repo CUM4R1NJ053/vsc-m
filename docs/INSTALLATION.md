@@ -76,16 +76,17 @@ La extensión se auto-inicia con VS Code (`vscMobileBridge.autoStart: true`) y m
 4. Pega la URL (si cambiaste de USB a Wi-Fi/Tailscale) y la **clave de 8 dígitos**, deja marcada **`Recordar este dispositivo (auto-conectar al abrir)`** y pulsa **Conectar**.
 5. La barra superior del teléfono mostrará **`VSC-V1.0.0 (<tu versión de VS Code>)`**.
 
-### Paso 4: Uso inicial de las 4 pestañas
+### Paso 4: Uso inicial de las 5 pestañas
 
 - **Chat:** selecciona un modo/modelo tocando el chip inferior.
   - **`VS Code (sincronizado)`** reutiliza el mismo chat abierto en VS Code y refleja mensajes en ambos lados (`En ambos · VS Code` / `Desde VS Code (PC)`).
   - **`FreeLLMAPI (directo)`** responde solo en el móvil (`Solo móvil`) e incluye el botón **`Enviar a VS Code`**.
   - **`VS Code · Cola agente-vsc`** envía tareas a la cola global si tienes `hermes.agente-vsc`.
   - **`Eco local (dev)`** sirve para probar streaming y cancelación sin consumir cuota.
-- **Archivos:** explora el workspace en solo lectura (vista previa truncada a `64 KB`; archivos sensibles bloqueados).
+- **Archivos:** alterna entre **`Cambios (Git Diff)`** (con `+`/`-`, bloqueo de secretos y **`Pedir ajuste`**) y **`Explorar`** (solo lectura hasta `64 KB`).
 - **Terminal:** abre **`TERMINAL VSC (Enlazada)`** en la carpeta real del proyecto con `Ctrl+C`, `Limpiar` e historial rápido; pulsa **`Usar Local`** para abrir una shell independiente.
-- **Actividad:** muestra el estado del PC (carpeta activa, puente VS Code en vivo, modelo sincronizado), los modos disponibles y la **Cola sin conexión**.
+- **Actividad:** estado del PC, modos disponibles, **Alertas (solo cuando importa)** (locales + `ntfy` opcional) y **Cola sin conexión**.
+- **Agentes:** aprobaciones manuales (`✓ Aprobar` / `Rechazar` con nivel de riesgo), **Avance en vivo y planes** (barra de progreso, pasos y comentarios) y lista de agentes AHP conectados.
 
 ### Modo manual (sin auto-inicio de la extensión)
 
@@ -114,12 +115,13 @@ adb reverse tcp:8765 tcp:8765
 | :--- | :--- |
 | `npm run dev` | Levanta el servidor Vite (`127.0.0.1:5173`) |
 | `npm run host` | Inicia el host AHP en Node 22 (`127.0.0.1:8765`) |
-| `npm run typecheck` | Ejecuta `tsc --noEmit` *(ver aviso actual en [TROUBLESHOOTING.md](TROUBLESHOOTING.md))* |
-| `npm test` | Corre las pruebas unitarias con Vitest (`src/queue.test.ts`) |
+| `npm run typecheck` | Ejecuta `tsc --noEmit` |
+| `npm test` | Corre las pruebas unitarias y de seguridad con Vitest (`22/22` tests) |
 | `npm run test:e2e` | Corre la suite E2E WebSocket (`host/e2e-smoke.mjs`) en carpetas temporales aisladas |
 | `npm run build` | Compila la app web de producción en `dist/` (`es2020`, `chrome77`) |
+| `npm run package:vsix` | Genera `dist/vsc-mobile-bridge-0.3.3.vsix` en Node 22+ sin dependencias externas |
 | `npm run check:android` | Verifica que `android/variables.gradle` conserve `minSdkVersion=29` y `targetSdkVersion=36` |
-| `npm run cap:sync` | Ejecuta `cap sync android` (usar `CAP_ENV=dev` para dev loopback) |
+| `npm run cap:sync` | Ejecuta `cap sync android` (usar `CAP_ENV=dev` para dev loopback/LAN) |
 
 ### Compilar APK en local (opcional)
 
@@ -134,5 +136,3 @@ bash ./gradlew assembleDebug --no-daemon
 
 El APK queda en `android/app/build/outputs/apk/debug/app-debug.apk`.
 En Windows es recomendable usar el workflow [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) en Linux para evitar instalar Android Studio o sufrir bloqueos `EPERM`.
-
-> **Aviso sobre workflows duplicados en `.github/workflows/`:** utiliza **`ci.yml`**. Los archivos `android.yml`, `build-apk.yml` y `Build_apk.yml` contienen configuraciones antiguas o con errores de YAML/JDK 11 (ver [TROUBLESHOOTING.md](TROUBLESHOOTING.md)).

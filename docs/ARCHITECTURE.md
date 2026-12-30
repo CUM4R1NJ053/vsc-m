@@ -44,7 +44,7 @@ flowchart LR
   - **Auth fija tipo AnyDesk:** `.vsc-bridge/host-auth.json` (`hostId`, `token`, `createdAt`), rotación con `--rotate-key`, o `AHP_HOST_TOKEN` (`>= 16` caracteres).
   - **Proveedores registrados (`enableVsc: true`):**
     1. `vscode-chat` (**predeterminado**): reutiliza el chat abierto mediante `companion-ext/`, lee turnos desde `%APPDATA%\Code\User\workspaceStorage\*\chatSessions\*.json`, sincroniza el modelo en ambos lados y marca `_meta.syncedVsCode`.
-    2. `agente-vsc` *(si existe la cola)*: puente de tareas hacia `C:\Users\ADMIN\.agents\agente-vsc\cola`.
+    2. `agente-vsc` *(si existe la cola)*: puente de tareas hacia `~/.agents/agente-vsc/cola` (o `AGENTE_VSC_COLA`).
     3. `freellmapi` *(si está configurado en `settings.json`)*: streaming directo con historial de los últimos 12 turnos y `/v1/models`.
     4. `local-echo`: simulador local para pruebas de streaming y cancelación.
   - **Recursos de archivos (`createSafeResources`):** lectura de solo lectura vía AHP con bloqueo de archivos sensibles.
@@ -62,8 +62,10 @@ flowchart LR
 ### 4. Capa Android y CI
 - **`capacitor.config.ts`:** `io.vscmobile.ahp`, `minWebViewVersion: 77`, `androidScheme: 'http'` solo con `CAP_ENV=dev` y `'https'` por defecto en release.
 - **`android/variables.gradle`:** `minSdkVersion = 29`, `compileSdkVersion = 36`, `targetSdkVersion = 36` (validado por `scripts/check-android-sdk.mjs`).
-- **`android/app/src/debug/`:** `network_security_config.xml` con cleartext permitido **solo** para `127.0.0.1` y `localhost`.
-- **`.github/workflows/ci.yml`:** pipeline principal (`Node 22`, `typecheck`, `test`, `test:e2e`, `build`, `check:android`, `cap sync android`, `JDK 21`, `SDK 36`, `assembleDebug`, retención 7 días).
+- **`android/app/src/main/res/xml/network_security_config.xml`:** en **release**, bloquea cleartext globalmente y solo permite loopback (`127.0.0.1` / `localhost`) para `adb reverse`.
+- **`android/app/src/debug/res/xml/network_security_config.xml`:** en **debug**, habilita cleartext para probar también en red local privada (`ws://` LAN).
+- **`.github/workflows/ci.yml`:** verificación y builds por push/PR (`Node 22`, `typecheck`, `test`, `test:e2e`, `build`, `package:vsix`, `check:android`, `cap sync android`, `JDK 21`, `SDK 36`, APKs debug y release unsigned; job firmado opcional si `ENABLE_SIGNED_RELEASE=true`).
+- **`.github/workflows/release.yml`:** al publicar un tag `v*`, compila y empaqueta `.apk`, `.vsix` y `SHA256SUMS.txt` y crea un borrador de GitHub Release (`draft: true`).
 
 ---
 
@@ -71,29 +73,32 @@ flowchart LR
 
 ```text
 vsc-m/
-├── src/                      # App móvil Preact + TypeScript
-├── host/                     # Host AHP independiente (Node 22) + E2E smoke test
-├── companion-ext/            # Extensión puente y control 1-click de VS Code
+├── src/                      # App móvil Preact + TypeScript, notificaciones locales y tests
+├── host/                     # Host AHP (server.mjs), control remoto (remote-control.mjs), seguridad y E2E
+├── companion-ext/            # Extensión puente y control 1-click de VS Code (v0.3.3)
 ├── android/                  # Proyecto Android generado por Capacitor 8.7.1
 ├── scripts/                  # check-android-sdk.mjs, pack-extension.ps1, package-vsix.mjs, setup.mjs
 ├── templates/                # Plantilla copilot-instructions.md
+├── tools/                    # Submódulos opcionales (Decepticon, nanolize, ruflo)
 ├── docs/
 │   ├── INSTALLATION.md       # Guía de instalación (3 rutas)
-│   ├── CONNECTIONS.md        # USB, ADB Wi-Fi, Tailscale y túneles
+│   ├── CONNECTIONS.md        # USB, LAN, ADB Wi-Fi, Dev Tunnels y Tailscale
 │   ├── TROUBLESHOOTING.md    # Solución de errores frecuentes
-│   ├── SECURITY.md           # Modelo de seguridad y advertencias
+│   ├── SECURITY.md           # Modelo de seguridad y advertencias (ES)
 │   ├── ARCHITECTURE.md       # Este documento
 │   ├── ROADMAP.md            # Hoja de ruta y estructura de releases
-│   ├── assets/               # Marcadores y guía de capturas/vídeo
-│   └── reports/              # Plan maestro v4, kit Fase 0 y revisión Goldfish
+│   ├── assets/               # Capturas reales y guía de recursos visuales
+│   └── reports/              # Plan maestro, kit Fase 0, Goldfish y plan multi-transporte
 ├── .github/
-│   ├── workflows/            # ci.yml (único workflow activo)
+│   ├── workflows/            # ci.yml (CI) y release.yml (releases por tag v*)
 │   └── ISSUE_TEMPLATE/       # Plantillas de bug report y feature request
+├── SECURITY.md               # Política de seguridad raíz (EN)
+├── CHANGELOG.md              # Registro de cambios (Keep a Changelog)
 ├── CONTRIBUTING.md
 ├── PRIVACY.md
 ├── LICENSE.txt               # MIT License
-├── README.md                 # Entrada principal en español
-└── README.es.md              # Redirección al README principal
+├── README.md                 # Entrada principal en inglés
+└── README.es.md              # Versión completa en español
 ```
 
 *`npm run package:vsix` funciona en Node 22+ sin dependencias externas (pure ESM) y lee la versión desde `companion-ext/package.json`.*

@@ -24,7 +24,7 @@ Extensión local (`local.vsc-mobile-bridge` **`v0.3.3`**) que conecta **VS Code 
    - Usa la API estable **`shellIntegration`** (`onDidStartTerminalShellExecution`, VS Code `>= 1.93`) para reflejar salida de cualquier terminal que tenga integración activa.
    - En Windows sin `shellIntegration` (por ejemplo **Windows 10 LTSB `14393`**, sin ConPTY), abre una terminal dedicada llamada **`VSC Mobile`** con **`Start-Transcript`** para espejar en tiempo real tanto lo escrito en PC como lo enviado desde el móvil.
 
-> **Estado experimental en `extension.js`:** existen rutas HTTP `/file/approveModification` y `/file/rejectModification` que invocan comandos (`vscMobileBridge.approveModification` / `vscMobileBridge.rejectModification`) **todavía no registrados** en `package.json` ni en `activate()`. No están listas para uso general.
+> **Extensión enfocada y mínima:** sin proposed APIs, escucha solo en `127.0.0.1` y protege cada ruta con un token Bearer aleatorio por sesión. La integración de Telegram y los endpoints experimentales de archivo fueron retirados en la limpieza de `v0.3.3`.
 
 ---
 
@@ -39,13 +39,20 @@ Extensión local (`local.vsc-mobile-bridge` **`v0.3.3`**) que conecta **VS Code 
 
 ## Instalación (desde la raíz de `vsc-m`)
 
-**Windows (PowerShell):**
+**Multiplataforma (Node 22+, genera `dist/vsc-mobile-bridge-0.3.3.vsix`):**
+
+```bash
+npm run package:vsix
+code --install-extension "dist/vsc-mobile-bridge-0.3.3.vsix" --force
+```
+
+**Windows (PowerShell — empaqueta e instala en un solo comando):**
 
 ```powershell
 .\scripts\pack-extension.ps1 -Install -Force
 ```
 
-Si prefieres generar el `.vsix` primero e instalarlo manualmente, el script imprime la ruta exacta creada en `%TEMP%\vsc-mobile-bridge-0.3.3.vsix` (lee la versión automáticamente desde `package.json`).
+El script PowerShell genera `%TEMP%\vsc-mobile-bridge-0.3.3.vsix` (lee la versión automáticamente desde `package.json`). Ambos empaquetadores incluyen `README.md` y `LICENSE.txt`.
 
 Después de instalar, recarga VS Code una vez: **`Ctrl+Shift+P` → `Developer: Reload Window`**.
 
@@ -61,21 +68,14 @@ Después de instalar, recarga VS Code una vez: **`Ctrl+Shift+P` → `Developer: 
 | `VSC Mobile: Reiniciar todo` | `vscMobileBridge.restart` | Apaga y vuelve a iniciar todos los servicios |
 | `VSC Mobile: Abrir terminal enlazada 2 vías` | `vscMobileBridge.mirrorTerminal` | Crea/muestra la terminal **`VSC Mobile`** con `Start-Transcript` (Windows) |
 | `VSC Mobile: Ver estado y clave fija` | `vscMobileBridge.status` | Muestra URL, estado por puerto, clave de 8 dígitos e `ID de equipo`, con botones para copiar URL y clave |
-| `VSC Mobile: Estado del bot Telegram` | `vscMobileBridge.telegramStatus` | Muestra el estado del bot de Telegram y el chat enlazado |
-| `VSC Mobile: Iniciar bot Telegram` | `vscMobileBridge.telegramStart` | Inicia el bot de Telegram para recibir comandos desde el móvil |
-| `VSC Mobile: Detener bot Telegram` | `vscMobileBridge.telegramStop` | Detiene el bot de Telegram y cierra la conexión |
-| `VSC Mobile: Reiniciar bot Telegram` | `vscMobileBridge.telegramRestart` | Reinicia el bot de Telegram |
-| `VSC Mobile: Lista de modelos AI` | `vscMobileBridge.telegramModels` | Muestra la lista de modelos de IA disponibles en VS Code para elegir vía Telegram |
-| `VSC Mobile: Abrir chat enlazado` | `vscMobileBridge.telegramChat` | Abre el chat de Telegram enlazado para enviar mensajes al chat de VS Code |
 
-Además, el menú de la barra inferior incluye acciones para **Rotar clave fija**, **Reaplicar túneles USB (`adb reverse`)**, **Activar/Desactivar `autoStart`**, **Configurar ruta del proyecto**, **Ver logs** (`OutputChannel: VSC Mobile`) y **Conectar/Desconectar bot Telegram**.
+Además, el menú de la barra inferior incluye acciones para **Rotar clave fija**, **Modo Red local (LAN)**, **Remoto: Microsoft Dev Tunnel** (exige `AHP_HOST_TOKEN >= 16` caracteres), **Reaplicar túneles USB (`adb reverse`)**, **Activar/Desactivar `autoStart`**, **Configurar ruta del proyecto** y **Ver logs** (`OutputChannel: VSC Mobile`).
 
 | Ajuste | Tipo | Por defecto | Descripción |
 | :--- | :--- | :--- | :--- |
 | `vscMobileBridge.autoStart` | `boolean` | `true` | Inicia automáticamente los servicios al abrir VS Code |
 | `vscMobileBridge.allowLan` | `boolean` | `false` | Permite conexiones directas por red local/Wi-Fi (`AHP_HOST_BIND=0.0.0.0:8765`) sin cable USB ni ADB (`ws://` sin cifrado TLS) |
 | `vscMobileBridge.projectPath` | `string` | `""` | Ruta local del repo `vsc-m` (se detecta al abrir la carpeta del proyecto) |
-| `vscMobileBridge.telegramBotToken` | `string` | `""` | Token del bot de Telegram (obtenido de @BotFather). Configura esto para habilitar la integración con Telegram. |
 
 ---
 
@@ -132,8 +132,8 @@ tailscale serve --bg --https=8766 http://127.0.0.1:8765
 
 | Acción | Comando |
 | :--- | :--- |
-| Ver estatus Tailscale | `- tailscale status` |
-| Detener publicación | `- tailscale serve --delete --https=443 http://127.0.0.1:5173` |
-| Listar publicaciones activas | `- tailscale serve list` |
+| Ver estatus Tailscale | `tailscale status` |
+| Detener publicación | `tailscale serve --delete --https=443 http://127.0.0.1:5173` |
+| Listar publicaciones activas | `tailscale serve list` |
 
 > **Nota de seguridad:** Tailscale cifra todo el tráfico. A diferencia del modo LAN (`ws://` sin cifrado), Tailscale (`wss://`) es seguro para usar en cualquier red, incluidas redes públicas y datos móviles.

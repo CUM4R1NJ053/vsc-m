@@ -4,6 +4,15 @@
   "description": "Control total a 1 click y puente local (127.0.0.1) para VSC Mobile: enciende/apaga/reinicia host AHP, Vite y ADB reverse, y sincroniza chat, modelo y terminal en VS Code 1.90+.",
   "version": "0.3.3",
   "publisher": "local",
+  "license": "MIT",
+  "homepage": "https://github.com/CUM4R1NJ053/vsc-m#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/CUM4R1NJ053/vsc-m.git"
+  },
+  "bugs": {
+    "url": "https://github.com/CUM4R1NJ053/vsc-m/issues"
+  },
   "engines": {
     "vscode": "^1.90.0"
   },

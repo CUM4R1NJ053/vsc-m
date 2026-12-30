@@ -18,7 +18,7 @@ Guarda aquí las capturas, diagramas y animaciones enlazados desde el [README pr
 | `screenshot-approved.png` | Resultado tras aprobar un comando (`exit 0` + salida + barra `TERMINADO`) | ✅ Listo |
 | `screenshot-vscode-ext.png` | Barra inferior de VS Code mostrando **`VSC Mobile: ON`** y el menú de control a 1 click abierto | `TODO` |
 | `connection-diagram.png` | Diagrama limpio de los modos de conexión: USB (`adb reverse`), LAN y túneles `wss://` | `TODO` |
-| `demo.gif` o enlace a vídeo (`30–60 s`) | Flujo completo: abrir VS Code → `VSC Mobile: ON` → enviar mensaje desde Android → cambiar modelo → ejecutar comando en terminal | `TODO` |
+| `demo.gif` | Recorrido animado de 17 s (conexión → chat → modelos → diff → aprobar → resultado → terminal → alertas) | ✅ Listo |
 
 ## Recomendaciones
 

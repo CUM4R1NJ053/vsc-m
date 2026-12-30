@@ -92,6 +92,8 @@ const contentTypesXml = `<?xml version="1.0" encoding="utf-8"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
   <Default Extension=".json" ContentType="application/json"/>
   <Default Extension=".js" ContentType="application/javascript"/>
+  <Default Extension=".md" ContentType="text/markdown"/>
+  <Default Extension=".txt" ContentType="text/plain"/>
   <Default Extension=".vsixmanifest" ContentType="text/xml"/>
 </Types>`;
 
@@ -109,18 +111,30 @@ const manifestXml = `<?xml version="1.0" encoding="utf-8"?>
   <Dependencies/>
   <Assets>
     <Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true"/>
+    <Asset Type="Microsoft.VisualStudio.Services.Content.Details" Path="extension/README.md" Addressable="true"/>
   </Assets>
 </PackageManifest>`;
 
 fs.mkdirSync(DIST_DIR, { recursive: true });
 const vsixPath = path.join(DIST_DIR, `vsc-mobile-bridge-${version}.vsix`);
 
-const archive = buildZip([
+const entries = [
   { name: '[Content_Types].xml', data: contentTypesXml },
   { name: 'extension.vsixmanifest', data: manifestXml },
   { name: 'extension/package.json', data: fs.readFileSync(pkgPath) },
   { name: 'extension/extension.js', data: fs.readFileSync(extPath) }
-]);
+];
+
+const readmePath = path.join(COMPANION_EXT, 'README.md');
+if (fs.existsSync(readmePath)) {
+  entries.push({ name: 'extension/README.md', data: fs.readFileSync(readmePath) });
+}
+const licensePath = path.join(PROJECT_ROOT, 'LICENSE.txt');
+if (fs.existsSync(licensePath)) {
+  entries.push({ name: 'extension/LICENSE.txt', data: fs.readFileSync(licensePath) });
+}
+
+const archive = buildZip(entries);
 
 fs.writeFileSync(vsixPath, archive);
 console.log(`[OK] VSIX creado: ${vsixPath}`);

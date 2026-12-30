@@ -35,6 +35,16 @@ jobs:
       - name: Build web bundle
         run: npm run build
 
+      - name: Package VS Code extension (.vsix)
+        run: npm run package:vsix
+
+      - name: Upload VS Code extension (.vsix)
+        uses: actions/upload-artifact@v4
+        with:
+          name: vsc-mobile-bridge-vsix
+          path: dist/vsc-mobile-bridge-*.vsix
+          retention-days: 7
+
       - name: Verify Android SDK pins (minSdk 29 / targetSdk 36)
         run: npm run check:android
 

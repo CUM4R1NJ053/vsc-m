@@ -61,7 +61,7 @@ Usa las plantillas de GitHub Issues:
 
 ## Problemas técnicos abiertos de mantenimiento (buenas primeras contribuciones)
 
-- Reparar `scripts/package-vsix.mjs` para ESM sin dependencias externas no instaladas.
-- Unificar los workflows duplicados en `.github/workflows/` manteniendo `ci.yml`.
-- Completar o separar en una rama el prototipo de aprobar/rechazar cambios de archivo en `src/app.tsx`.
-- Alinear el versionado entre `package.json`, `android/app/build.gradle`, `companion-ext/package.json` y la etiqueta visual.
+- Añadir script `scripts/pack-extension.sh` para instalar/empaquetar fácilmente en macOS y Linux.
+- Implementar la interfaz de emparejamiento por código QR (`qrcode` y `jsqr` ya están en `package.json`).
+- Migrar el almacenamiento de credenciales de `localStorage` a `AndroidKeyStore` + `BiometricPrompt`.
+- Ampliar la matriz de pruebas en dispositivos Android `10`, `14`, `15` y `16` y en VS Code `1.129+`.
