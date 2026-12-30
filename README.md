@@ -10,13 +10,13 @@ Lleva el poder de VS Code a tu teléfono Android. Este proyecto permite conectar
 
 ## 📸 Capturas reales (Android `Infinix X6525`)
 
-| Conexión | Chat sincronizado | Selector de modelos | Menú lateral |
+| Conexión | Chat + aviso | Cambios (Git Diff) | Aprobar comandos |
 | :---: | :---: | :---: | :---: |
-| ![Conexión](docs/assets/screenshot-connect.png) | ![Chat](docs/assets/screenshot-chat.png) | ![Modelos](docs/assets/screenshot-models.png) | ![Menú](docs/assets/screenshot-drawer.png) |
+| ![Conexión](docs/assets/screenshot-connect.png) | ![Chat](docs/assets/screenshot-chat.png) | ![Cambios](docs/assets/screenshot-diffs.png) | ![Agentes](docs/assets/screenshot-agents.png) |
 
-| Archivos | Terminal enlazada | Actividad | Agentes |
+| Ejecutado + avance | Terminal enlazada | Actividad + alertas | Selector de modelos |
 | :---: | :---: | :---: | :---: |
-| ![Archivos](docs/assets/screenshot-files.png) | ![Terminal](docs/assets/screenshot-terminal.png) | ![Actividad](docs/assets/screenshot-activity.png) | ![Agentes](docs/assets/screenshot-agents.png) |
+| ![Aprobado](docs/assets/screenshot-approved.png) | ![Terminal](docs/assets/screenshot-terminal.png) | ![Actividad](docs/assets/screenshot-activity.png) | ![Modelos](docs/assets/screenshot-models.png) |
 
 ---
 

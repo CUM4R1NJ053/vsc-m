@@ -11,9 +11,11 @@ Guarda aquí las capturas, diagramas y animaciones enlazados desde el [README pr
 | `screenshot-models.png` | Selector buscable de modelos y agentes (`VS CODE (SINCRONIZADO)`) | ✅ Listo |
 | `screenshot-drawer.png` | Menú lateral de conversaciones y estado `Conexión (activa)` | ✅ Listo |
 | `screenshot-files.png` | Explorador de archivos del workspace (solo lectura) | ✅ Listo |
+| `screenshot-diffs.png` | Pestaña **Archivos → Cambios** con `git status` y diffs en vivo | ✅ Listo |
 | `screenshot-terminal.png` | Pestaña **Terminal** con `TERMINAL VSC (Enlazada)`, `cwd` y salida real de `git status` | ✅ Listo |
-| `screenshot-activity.png` | Pestaña **Actividad** con estado `En vivo (2 vías)` y modos disponibles | ✅ Listo |
-| `screenshot-agents.png` | Pestaña **Agentes** mostrando agentes reales del host AHP y acceso directo a chat | ✅ Listo |
+| `screenshot-activity.png` | Pestaña **Actividad** con **Alertas (solo cuando importa)** y opción `ntfy` | ✅ Listo |
+| `screenshot-agents.png` | Pestaña **Agentes** con tarjeta **Aprobar / Rechazar** y nivel de riesgo | ✅ Listo |
+| `screenshot-approved.png` | Resultado tras aprobar un comando (`exit 0` + salida + barra `TERMINADO`) | ✅ Listo |
 | `screenshot-vscode-ext.png` | Barra inferior de VS Code mostrando **`VSC Mobile: ON`** y el menú de control a 1 click abierto | `TODO` |
 | `connection-diagram.png` | Diagrama limpio de los modos de conexión: USB (`adb reverse`), LAN y túneles `wss://` | `TODO` |
 | `demo.gif` o enlace a vídeo (`30–60 s`) | Flujo completo: abrir VS Code → `VSC Mobile: ON` → enviar mensaje desde Android → cambiar modelo → ejecutar comando en terminal | `TODO` |

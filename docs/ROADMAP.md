@@ -20,11 +20,18 @@ Hoja de ruta consolidada con [`docs/reports/PLAN_MAESTRO.md`](reports/PLAN_MAEST
   - Limpiar el duplicado local sin seguimiento `.github/workflows/build-apk.yml`.
   - Unificar numeración de versiones entre `package.json`, `android/app/build.gradle`, `companion-ext/package.json` y la etiqueta visual.
 
-### Fase 2 — Experiencia móvil completa y primer APK firmado (`v0.1.0`) *(Pendiente)*
-- Diffs legibles (`ahp-changeset:/`) y aprobaciones reales de cambios con expiración/alcance/revocación.
-- Firmar APK de release mediante **GitHub Secrets** y publicar en **GitHub Releases** (compatible con Obtainium, `$0`).
-- Matriz de pruebas en dispositivos reales: Android `10` (API `29`), `13 Go` (Infinix Smart 8), `14` (API `34`) y `16` (API `36`).
-- Capturas reales, diagrama gráfico y vídeo demostrativo de 30–60 segundos en `docs/assets/`.
+### Fase 2 — Experiencia móvil completa y primer APK firmado (`v0.1.0`) *(En curso — base implementada)*
+- **Listo (`8ef4f25`):**
+  - Revisión de cambios reales (`git status` + `git diff` acotado a `64 KB`, respetando bloqueo de `.env`/llaves) en `Archivos → Cambios` con botón `Pedir ajuste`.
+  - Flujo real de aprobación de comandos (`el agente propone, tú apruebas`): riesgo `low`/`medium`/`high`, `cwd`, `✓ Aprobar` / `Rechazar`, historial con `exitCode`/salida y ejecución solo tras aprobación manual.
+  - Panel de **Avance en vivo y planes** (barra de progreso, pasos numerados, comentarios con reenvío opcional a VS Code) conectado a turnos reales de `vscode-chat`, `agente-vsc` y aprobaciones.
+  - Alertas de solo 2 eventos (`Tarea terminada` / `Necesito tu ayuda`) con `@capacitor/local-notifications@8.3.2` y push opcional `$0` vía `ntfy`.
+  - Job opcional `build-android-release-signed` en `.github/workflows/ci.yml` (se activa con `vars.ENABLE_SIGNED_RELEASE == 'true'` y secrets `ANDROID_KEYSTORE_*`).
+  - Capturas reales verificadas en Android `13` (`Infinix X6525`).
+- **Pendiente:**
+  - Configurar `ANDROID_KEYSTORE_*` en GitHub Secrets para publicar el primer **GitHub Release** firmado (compatible con Obtainium, `$0`).
+  - Matriz adicional en dispositivos Android `10`, `14` y `16`.
+  - Diagrama gráfico y vídeo demostrativo de 30–60 segundos en `docs/assets/`.
 
 ### Fase 3 — Seguridad fuerte *(Pendiente — decisión abierta `Issue 1`)*
 - Guardar credenciales en **`AndroidKeyStore` + `BiometricPrompt` (`CryptoObject`)** en lugar de `localStorage`.
