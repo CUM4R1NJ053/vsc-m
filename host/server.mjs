@@ -9,6 +9,12 @@ import net from 'node:net';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import {
+  createAlertStore,
+  createApprovalStore,
+  createTaskPlanStore,
+  handleRemoteApi
+} from './remote-control.mjs';
 
 const DEFAULT_ORIGINS = [
   'http://localhost',
@@ -1194,7 +1200,8 @@ function buildAgent({
   };
 }
 
-async function createAgents(options, workspaceDir) {
+async function createAgents(options, workspaceDir, remoteControl = {}) {
+  const { tasks } = remoteControl;
   const agents = [];
   const enableVsc = options.enableVsc ?? false;
   const queueDir = options.queueDir ?? DEFAULT_QUEUE_DIR;
@@ -1452,11 +1459,30 @@ async function createAgents(options, workspaceDir) {
             };
             // Register BEFORE POST /chat/send so tickSync() cannot steal the request as a PC turn!
             pendingTurnsByDir.set(dir, entry);
+            const liveTaskId = `vsc-turn-${startedAtMs}`;
+            tasks?.upsert(liveTaskId, {
+              title: titleFromPrompt(text),
+              source: 'vscode-chat',
+              status: 'working',
+              progress: 25,
+              detail: `Enviado a VS Code (${model})`,
+              steps: [
+                { id: 'send', label: 'Mensaje enviado a VS Code', status: 'done' },
+                { id: 'run', label: 'Agente trabajando en tu PC', status: 'active' },
+                { id: 'reply', label: 'Recibir respuesta y resumen', status: 'pending' }
+              ],
+              notify: false
+            });
 
             const onAbort = () => {
               if (!entry.finished) {
                 entry.finished = true;
                 pendingTurnsByDir.delete(dir);
+                tasks?.upsert(liveTaskId, {
+                  status: 'error',
+                  detail: 'Cancelado desde el teléfono.',
+                  notify: false
+                });
                 reject(signal.reason ?? new Error('aborted'));
               }
             };
@@ -1471,6 +1497,11 @@ async function createAgents(options, workspaceDir) {
                   emitPart({ syncedVsCode: true, origin: 'mobile', modelId: model });
                   pushChunk('Mensaje enviado al chat activo de **VS Code**. Sigue esperando respuesta en VS Code.');
                 }
+                tasks?.upsert(liveTaskId, {
+                  status: 'waiting_input',
+                  progress: 60,
+                  detail: 'Sigue esperando respuesta en VS Code.'
+                });
                 resolve({ syncedVsCode: true, modelId: model });
               }
             }, 120_000);
@@ -1480,11 +1511,30 @@ async function createAgents(options, workspaceDir) {
             entry.resolve = (val) => {
               clearTimeout(timeout);
               signal.removeEventListener('abort', onAbort);
+              tasks?.upsert(liveTaskId, {
+                status: 'done',
+                progress: 100,
+                detail: 'Respuesta completada en VS Code.',
+                steps: [
+                  { id: 'send', label: 'Mensaje enviado a VS Code', status: 'done' },
+                  { id: 'run', label: 'Agente trabajando en tu PC', status: 'done' },
+                  { id: 'reply', label: 'Respuesta recibida', status: 'done' }
+                ]
+              });
               origResolve(val);
             };
             entry.reject = (err) => {
               clearTimeout(timeout);
               signal.removeEventListener('abort', onAbort);
+              tasks?.upsert(liveTaskId, {
+                status: 'error',
+                detail: err instanceof Error ? err.message : String(err),
+                steps: [
+                  { id: 'send', label: 'Mensaje enviado a VS Code', status: 'done' },
+                  { id: 'run', label: 'Error en VS Code', status: 'error' },
+                  { id: 'reply', label: 'Revisar en PC o móvil', status: 'pending' }
+                ]
+              });
               origReject(err);
             };
 
@@ -1527,6 +1577,19 @@ async function createAgents(options, workspaceDir) {
           emitPart();
           const queued = await enqueueVscTask(queueDir, dir, text, model);
           taskMeta.id = queued.id;
+          tasks?.upsert(queued.id, {
+            title: titleFromPrompt(text),
+            source: 'agente-vsc',
+            status: 'working',
+            progress: 15,
+            detail: 'En cola pendientes de VS Code',
+            steps: [
+              { id: 'queued', label: 'Tarea enviada a pendientes', status: 'done' },
+              { id: 'taken', label: 'Worker de VS Code tomando tarea', status: 'active' },
+              { id: 'finish', label: 'Resultado recibido', status: 'pending' }
+            ],
+            notify: false
+          });
           pushChunk(`Tarea enviada a **VS Code (agente-vsc)**.\n\n`);
           pushChunk(`- ID: \`${queued.id}\`\n`);
           pushChunk(`- Estado: \`pendientes\` (aviso enviado a la extensión)\n\n`);
@@ -1537,16 +1600,41 @@ async function createAgents(options, workspaceDir) {
             await delay(pollMs, signal);
             const found = await findQueueTask(queueDir, queued.id);
             if (!found) {
+              tasks?.upsert(queued.id, {
+                status: 'error',
+                detail: 'La tarea desapareció de la cola.'
+              });
               pushChunk(`\n> La tarea ya no está en la cola (fue movida o eliminada externamente).`);
               return;
             }
             if (found.folder === 'en_curso' && !sawEnCurso) {
               sawEnCurso = true;
               const worker = found.task.worker || 'VS Code';
+              tasks?.upsert(queued.id, {
+                status: 'working',
+                progress: 60,
+                detail: `Tomada por ${worker}`,
+                steps: [
+                  { id: 'queued', label: 'Tarea enviada a pendientes', status: 'done' },
+                  { id: 'taken', label: `En curso (${worker})`, status: 'active' },
+                  { id: 'finish', label: 'Resultado recibido', status: 'pending' }
+                ],
+                notify: false
+              });
               pushChunk(`\n- Estado: \`en_curso\` — tomada por **${worker}**.\n`);
             }
             if (found.folder === 'completadas' || found.folder === 'fallidas') {
               const ok = found.folder === 'completadas';
+              tasks?.upsert(queued.id, {
+                status: ok ? 'done' : 'error',
+                progress: 100,
+                detail: ok ? 'Completada por el worker.' : (found.task.resultado || 'Fallida sin detalle.'),
+                steps: [
+                  { id: 'queued', label: 'Tarea enviada a pendientes', status: 'done' },
+                  { id: 'taken', label: 'Ejecutada por worker', status: 'done' },
+                  { id: 'finish', label: ok ? 'Completada' : 'Falló', status: ok ? 'done' : 'error' }
+                ]
+              });
               pushChunk(`\n**${ok ? 'Completada' : 'Fallida'}**${found.task.worker ? ` por ${found.task.worker}` : ''}:\n\n`);
               pushChunk(found.task.resultado || (ok ? 'OK' : 'Sin detalle de error.'));
               return;
@@ -1662,10 +1750,19 @@ function createSecurityGate({
   token,
   origins,
   rateLimiter,
-  onSecurityEvent
+  onSecurityEvent,
+  onApiRequest
 }) {
   const allowedOrigins = new Set(origins);
   const activeSockets = new Set();
+
+  const applyCors = (req, res) => {
+    const origin = req.headers.origin;
+    if (origin && allowedOrigins.has(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+    }
+  };
 
   const checkAccess = (req) => {
     const ip = req.socket?.remoteAddress || 'unknown';
@@ -1720,14 +1817,43 @@ function createSecurityGate({
   };
 
   const server = http.createServer((req, res) => {
+    const origin = req.headers.origin;
+    if (req.method === 'OPTIONS') {
+      if (origin !== undefined && !allowedOrigins.has(origin)) {
+        const ip = req.socket?.remoteAddress || 'unknown';
+        onSecurityEvent('FOREIGN_ORIGIN', ip, '', `origin=${origin}`);
+        res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end(`@gate/ws-foreign-origin: this host does not answer a web page at ${origin}`);
+        return;
+      }
+      applyCors(req, res);
+      res.writeHead(204, {
+        'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+        'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+        'Access-Control-Max-Age': '600'
+      });
+      res.end();
+      return;
+    }
+
     const check = checkAccess(req);
     if (!check.ok) {
+      applyCors(req, res);
       res.writeHead(check.status, {
         'Content-Type': 'text/plain; charset=utf-8',
         ...check.headers
       });
       res.end(check.body);
       return;
+    }
+
+    applyCors(req, res);
+    if (onApiRequest) {
+      const parsed = new URL(req.url || '/', 'http://127.0.0.1');
+      if (parsed.pathname.startsWith('/api/')) {
+        void onApiRequest(req, res, parsed);
+        return;
+      }
     }
 
     const proxyReq = http.request(
@@ -1829,7 +1955,18 @@ export async function startLocalHost(options = {}) {
   const rateLimiter = options.rateLimiter ?? createRateLimiter(options.rateLimit);
   const onSecurityEvent = options.onSecurityEvent ?? logSecurityEvent;
 
-  const agents = await createAgents(options, workspaceDir);
+  const alerts = createAlertStore({
+    ntfyUrl: options.ntfyUrl ?? process.env.AHP_NTFY_URL ?? ''
+  });
+  const tasks = createTaskPlanStore({ alertStore: alerts });
+  const approvals = createApprovalStore({
+    workspaceDir,
+    taskStore: tasks,
+    alertStore: alerts,
+    executor: options.approvalExecutor
+  });
+
+  const agents = await createAgents(options, workspaceDir, { tasks });
   const enableTerminals = options.enableTerminals ?? true;
   const vscBridgeDir = options.vscBridgeDir ?? DEFAULT_VSC_BRIDGE_DIR;
   const vscTerminalPollMs = options.vscTerminalPollMs ?? 700;
@@ -1887,7 +2024,29 @@ export async function startLocalHost(options = {}) {
     token: auth.token,
     origins,
     rateLimiter,
-    onSecurityEvent
+    onSecurityEvent,
+    onApiRequest: (req, res, parsedUrl) =>
+      handleRemoteApi({
+        req,
+        res,
+        urlPath: parsedUrl.pathname,
+        searchParams: parsedUrl.searchParams,
+        workspaceDir,
+        blockedRe: BLOCKED_READ_NAMES,
+        approvals,
+        tasks,
+        alerts,
+        onForwardComment: async (task, comment) => {
+          const sent = await callVsCodeBridge(
+            workspaceDir,
+            'POST',
+            '/chat/send',
+            { prompt: `[Comentario al plan "${task.title}"]: ${comment.text}` },
+            { bridgeDir: vscBridgeDir, timeoutMs: 5000 }
+          );
+          return Boolean(sent.ok);
+        }
+      })
   });
 
   let actualPort;
@@ -1911,6 +2070,7 @@ export async function startLocalHost(options = {}) {
     providers: agents.map((a) => a.provider),
     provider: agents[0].provider,
     wsUrl,
+    remoteControl: { alerts, tasks, approvals },
     async close() {
       await gate.close();
       await listener.close();

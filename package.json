@@ -32,6 +32,7 @@
   "dependencies": {
     "@capacitor/android": "8.7.1",
     "@capacitor/core": "8.7.1",
+    "@capacitor/local-notifications": "8.3.2",
     "@capacitor/push-notifications": "^8.0.0",
     "@microsoft/agent-host-protocol": "1.1.0",
     "jsqr": "^1.4.0",

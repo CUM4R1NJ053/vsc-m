@@ -422,3 +422,227 @@ export function parentDirectoryUri(uri: string, rootUri: string): string | null 
   const next = clean.slice(0, idx);
   return next.length < cleanRoot.length ? `${cleanRoot}/` : `${next}/`;
 }
+
+export interface DiffFileEntry {
+  path: string;
+  status: string;
+  untracked: boolean;
+  staged: boolean;
+  blocked: boolean;
+  additions: number;
+  deletions: number;
+}
+
+export interface WorkspaceDiffsResponse {
+  ok: boolean;
+  isGitRepo: boolean;
+  error?: string;
+  files: DiffFileEntry[];
+}
+
+export interface FileDiffResponse {
+  ok: boolean;
+  path: string;
+  status: string;
+  diff: string;
+  truncated: boolean;
+  error?: string;
+}
+
+export interface CommandApprovalItem {
+  id: string;
+  command: string;
+  cwd: string;
+  reason: string;
+  source: string;
+  riskLevel: 'low' | 'medium' | 'high';
+  status: 'pending' | 'running' | 'completed' | 'failed' | 'rejected' | 'expired';
+  createdAt: number;
+  expiresAt: number;
+  decidedAt: number | null;
+  comment: string;
+  exitCode: number | null;
+  output: string;
+}
+
+export interface TaskPlanStep {
+  id: string;
+  label: string;
+  status: 'pending' | 'active' | 'done' | 'error';
+}
+
+export interface TaskPlanComment {
+  id: string;
+  author: 'mobile' | 'host';
+  text: string;
+  createdAt: number;
+}
+
+export interface TaskPlanItem {
+  id: string;
+  title: string;
+  source: string;
+  status: 'working' | 'waiting_approval' | 'waiting_input' | 'done' | 'error';
+  progress: number;
+  detail: string;
+  steps: TaskPlanStep[];
+  comments: TaskPlanComment[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface HostAlertItem {
+  id: string;
+  kind: 'done' | 'needs_help';
+  title: string;
+  body: string;
+  refType: string;
+  refId: string;
+  createdAt: number;
+}
+
+export interface HostAlertConfig {
+  ntfyConfigured: boolean;
+  ntfyHost: string;
+}
+
+export interface RemoteOverview {
+  ok: boolean;
+  diffs: WorkspaceDiffsResponse;
+  approvals: CommandApprovalItem[];
+  tasks: TaskPlanItem[];
+  alerts: HostAlertItem[];
+  alertConfig: HostAlertConfig;
+}
+
+export function buildHostHttpBase(wsBaseUrl: string): string {
+  const { baseUrl } = splitWsUrlToken(wsBaseUrl);
+  const parsed = new URL(baseUrl);
+  parsed.protocol = parsed.protocol === 'wss:' ? 'https:' : 'http:';
+  parsed.search = '';
+  parsed.hash = '';
+  return parsed.toString().replace(/\/+$/, '');
+}
+
+async function hostApiRequest<T>(
+  wsBaseUrl: string,
+  token: string,
+  route: string,
+  init: RequestInit = {}
+): Promise<T> {
+  const base = buildHostHttpBase(wsBaseUrl);
+  const headers: Record<string, string> = {
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(init.body ? { 'Content-Type': 'application/json' } : {})
+  };
+  const res = await fetch(`${base}${route}`, {
+    ...init,
+    headers: { ...headers, ...(init.headers as Record<string, string> | undefined) }
+  });
+  const data = (await res.json().catch(() => ({}))) as T & { error?: string };
+  if (!res.ok) {
+    throw new Error(data?.error || `HTTP ${res.status}`);
+  }
+  return data;
+}
+
+export function fetchRemoteOverview(
+  wsBaseUrl: string,
+  token: string,
+  sinceMs = 0
+): Promise<RemoteOverview> {
+  return hostApiRequest<RemoteOverview>(
+    wsBaseUrl,
+    token,
+    `/api/overview?since=${encodeURIComponent(String(sinceMs))}`
+  );
+}
+
+export function fetchFileDiff(
+  wsBaseUrl: string,
+  token: string,
+  relPath: string
+): Promise<FileDiffResponse> {
+  return hostApiRequest<FileDiffResponse>(
+    wsBaseUrl,
+    token,
+    `/api/diffs/file?path=${encodeURIComponent(relPath)}`
+  );
+}
+
+export function requestCommandApproval(
+  wsBaseUrl: string,
+  token: string,
+  payload: { command: string; reason?: string; source?: string }
+): Promise<{ ok: boolean; item: CommandApprovalItem }> {
+  return hostApiRequest(wsBaseUrl, token, '/api/approvals/request', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+}
+
+export function decideCommandApproval(
+  wsBaseUrl: string,
+  token: string,
+  id: string,
+  approved: boolean,
+  comment = ''
+): Promise<{ ok: boolean; item: CommandApprovalItem }> {
+  return hostApiRequest(wsBaseUrl, token, `/api/approvals/${encodeURIComponent(id)}/decide`, {
+    method: 'POST',
+    body: JSON.stringify({ approved, comment })
+  });
+}
+
+export function addTaskComment(
+  wsBaseUrl: string,
+  token: string,
+  taskId: string,
+  text: string,
+  forwardToVsCode = false
+): Promise<{ ok: boolean; task: TaskPlanItem; comment: TaskPlanComment; forwarded: boolean }> {
+  return hostApiRequest(wsBaseUrl, token, `/api/tasks/${encodeURIComponent(taskId)}/comment`, {
+    method: 'POST',
+    body: JSON.stringify({ text, forwardToVsCode })
+  });
+}
+
+export function createTaskPlan(
+  wsBaseUrl: string,
+  token: string,
+  payload: {
+    id?: string;
+    title: string;
+    source?: string;
+    status?: TaskPlanItem['status'];
+    detail?: string;
+    steps?: Array<{ id?: string; label: string; status: TaskPlanStep['status'] }>;
+  }
+): Promise<{ ok: boolean; item: TaskPlanItem }> {
+  return hostApiRequest(wsBaseUrl, token, '/api/tasks', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+}
+
+export function updateAlertConfig(
+  wsBaseUrl: string,
+  token: string,
+  ntfyUrl: string
+): Promise<{ ok: boolean; config: HostAlertConfig }> {
+  return hostApiRequest(wsBaseUrl, token, '/api/alerts/config', {
+    method: 'POST',
+    body: JSON.stringify({ ntfyUrl })
+  });
+}
+
+export function triggerTestAlert(
+  wsBaseUrl: string,
+  token: string,
+  kind: 'done' | 'needs_help'
+): Promise<{ ok: boolean; alert: HostAlertItem }> {
+  return hostApiRequest(wsBaseUrl, token, '/api/alerts/test', {
+    method: 'POST',
+    body: JSON.stringify({ kind })
+  });
+}

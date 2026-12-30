@@ -8,17 +8,21 @@ import type {
 } from '@microsoft/agent-host-protocol';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
+  addTaskComment,
   cancelTurn,
   changeChatConfig,
   clearHostTerminal,
   connectToAhpHost,
   createHostSession,
   createHostTerminal,
+  decideCommandApproval,
   disposeHostTerminal,
   extractSyncMeta,
   extractTerminalCwd,
   extractTerminalText,
   extractTurnText,
+  fetchFileDiff,
+  fetchRemoteOverview,
   formatVscVersionLabel,
   joinChildUri,
   listHostSessions,
@@ -28,13 +32,22 @@ import {
   reduceChat,
   reduceSession,
   reduceTerminal,
+  requestCommandApproval,
   sendTerminalInput,
   sendTurn,
   splitWsUrlToken,
+  triggerTestAlert,
+  updateAlertConfig,
   watchChannel,
   type AhpConnection,
-  type HostAgentInfo
+  type CommandApprovalItem,
+  type DiffFileEntry,
+  type HostAgentInfo,
+  type HostAlertConfig,
+  type HostAlertItem,
+  type TaskPlanItem
 } from './client.js';
+import { requestAlertPermissions, showLocalAlert } from './notifications.js';
 import {
   IconActivity,
   IconAgent,
@@ -73,6 +86,7 @@ const LAST_URL_KEY = 'vsc-mobile-ahp.last-url.v1';
 const SAVED_TOKEN_KEY = 'vsc-mobile-ahp.saved-token.v1';
 const REMEMBER_KEY = 'vsc-mobile-ahp.remember-device.v1';
 const LAST_MODEL_KEY = 'vsc-mobile-ahp.last-model.v3';
+const ALERTS_ENABLED_KEY = 'vsc-mobile-ahp.alerts-enabled.v1';
 const QUICK_TERM_COMMANDS = ['pwd', 'dir', 'git status', 'cd ..'];
 
 const STARTER_PROMPTS = [
@@ -159,6 +173,14 @@ function RichText({ text }: { text: string }) {
               </blockquote>
             );
           }
+          const headingMatch = /^#{1,6}\s+(.+)$/.exec(trimmed);
+          if (headingMatch) {
+            return (
+              <h4 key={`h-${sIdx}-${lIdx}`} class="md-h">
+                {renderInline(headingMatch[1], `h-${sIdx}-${lIdx}`)}
+              </h4>
+            );
+          }
           if (trimmed.startsWith('- ')) {
             return (
               <div key={`li-${sIdx}-${lIdx}`} class="md-li">
@@ -236,6 +258,30 @@ export function App() {
     truncated: boolean;
   } | null>(null);
 
+  const [filesMode, setFilesMode] = useState<'diffs' | 'browse'>('diffs');
+  const [diffFiles, setDiffFiles] = useState<DiffFileEntry[]>([]);
+  const [diffError, setDiffError] = useState('');
+  const [openDiff, setOpenDiff] = useState<{
+    path: string;
+    diff: string;
+    truncated: boolean;
+  } | null>(null);
+  const [approvals, setApprovals] = useState<CommandApprovalItem[]>([]);
+  const [tasks, setTasks] = useState<TaskPlanItem[]>([]);
+  const [alerts, setAlerts] = useState<HostAlertItem[]>([]);
+  const [alertConfig, setAlertConfig] = useState<HostAlertConfig>({
+    ntfyConfigured: false,
+    ntfyHost: ''
+  });
+  const [alertsEnabled, setAlertsEnabled] = useState(() => readStorage(ALERTS_ENABLED_KEY) === 'true');
+  const [ntfyInput, setNtfyInput] = useState('');
+  const [approvalNote, setApprovalNote] = useState<Record<string, string>>({});
+  const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
+  const [forwardComments, setForwardComments] = useState(true);
+  const [proposeCmd, setProposeCmd] = useState('');
+  const [proposeReason, setProposeReason] = useState('');
+  const [rcBusy, setRcBusy] = useState(false);
+
   const [terminalUri, setTerminalUri] = useState<URI>('');
   const [terminalMode, setTerminalMode] = useState<'vscode' | 'local'>('vscode');
   const [terminalState, setTerminalState] = useState<TerminalState | null>(null);
@@ -257,6 +303,11 @@ export function App() {
   selectedSessionUriRef.current = selectedSessionUri;
   const queueRef = useRef<QueueItem[]>(queue);
   queueRef.current = queue;
+  const seenAlertIdsRef = useRef<Set<string>>(new Set());
+  const alertsInitializedRef = useRef(false);
+  const alertsEnabledRef = useRef(alertsEnabled);
+  alertsEnabledRef.current = alertsEnabled;
+  const activeCredsRef = useRef<{ url: string; token: string }>({ url: '', token: '' });
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const termEndRef = useRef<HTMLPreElement | null>(null);
 
@@ -324,6 +375,15 @@ export function App() {
     setCurrentDirUri('');
     setEntries([]);
     setOpenFile(null);
+    setDiffFiles([]);
+    setOpenDiff(null);
+    setDiffError('');
+    setApprovals([]);
+    setTasks([]);
+    setAlerts([]);
+    seenAlertIdsRef.current.clear();
+    alertsInitializedRef.current = false;
+    activeCredsRef.current = { url: '', token: '' };
     setTerminalUri('');
     setTerminalState(null);
     setTerminalBusy(false);
@@ -488,6 +548,7 @@ export function App() {
       }
 
       connRef.current = conn;
+      activeCredsRef.current = { url: cleanBaseUrl, token: effectiveToken };
       setAgents(conn.agents);
 
       const saved = readSavedModel();
@@ -981,6 +1042,186 @@ export function App() {
     }
   }, [activeTab, status, workspaceRootUri, currentDirUri]);
 
+  const refreshOverview = async () => {
+    const creds = activeCredsRef.current;
+    if (!creds.url || !creds.token) return;
+    try {
+      const ov = await fetchRemoteOverview(creds.url, creds.token, 0);
+      if (activeCredsRef.current.url !== creds.url) return;
+      if (ov.diffs?.ok) {
+        setDiffFiles(ov.diffs.files);
+        setDiffError('');
+      } else if (ov.diffs?.error) {
+        setDiffError(ov.diffs.error);
+      }
+      setApprovals(ov.approvals || []);
+      setTasks(ov.tasks || []);
+      setAlerts(ov.alerts || []);
+      if (ov.alertConfig) setAlertConfig(ov.alertConfig);
+
+      const incoming = ov.alerts || [];
+      if (!alertsInitializedRef.current) {
+        alertsInitializedRef.current = true;
+        for (const a of incoming) seenAlertIdsRef.current.add(a.id);
+      } else {
+        for (const a of incoming) {
+          if (seenAlertIdsRef.current.has(a.id)) continue;
+          seenAlertIdsRef.current.add(a.id);
+          if (alertsEnabledRef.current) {
+            void showLocalAlert(a);
+          }
+        }
+      }
+    } catch {
+      // Polling failures are silent while host restarts or drops briefly.
+    }
+  };
+
+  useEffect(() => {
+    if (status !== 'connected') return;
+    void refreshOverview();
+    const timer = setInterval(() => void refreshOverview(), 3_500);
+    return () => clearInterval(timer);
+  }, [status]);
+
+  const handleOpenDiffFile = async (entry: DiffFileEntry) => {
+    if (entry.blocked) {
+      setErrorMsg(`Diff bloqueado por seguridad: ${entry.path}`);
+      return;
+    }
+    const creds = activeCredsRef.current;
+    if (!creds.url) return;
+    setFilesLoading(true);
+    setErrorMsg('');
+    try {
+      const res = await fetchFileDiff(creds.url, creds.token, entry.path);
+      setOpenDiff({ path: res.path, diff: res.diff, truncated: res.truncated });
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setFilesLoading(false);
+    }
+  };
+
+  const handleAskDiffAdjustment = (relPath: string) => {
+    setOpenDiff(null);
+    setDraft(`Revisa los cambios en ${relPath} y dime si conviene ajustar algo o si está listo.`);
+    setActiveTab('chat');
+  };
+
+  const handleProposeCommand = async () => {
+    const creds = activeCredsRef.current;
+    const cmd = proposeCmd.trim();
+    if (!creds.url || !cmd || rcBusy) return;
+    setRcBusy(true);
+    setErrorMsg('');
+    try {
+      await requestCommandApproval(creds.url, creds.token, {
+        command: cmd,
+        reason: proposeReason.trim() || 'Propuesto desde el móvil para aprobación manual',
+        source: 'mobile-proposal'
+      });
+      setProposeCmd('');
+      setProposeReason('');
+      await refreshOverview();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setRcBusy(false);
+    }
+  };
+
+  const handleDecideApproval = async (id: string, approved: boolean) => {
+    const creds = activeCredsRef.current;
+    if (!creds.url || rcBusy) return;
+    setRcBusy(true);
+    setErrorMsg('');
+    try {
+      const comment = (approvalNote[id] || '').trim();
+      await decideCommandApproval(creds.url, creds.token, id, approved, comment);
+      setApprovalNote((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+      await refreshOverview();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setRcBusy(false);
+    }
+  };
+
+  const handleCommentTask = async (taskId: string) => {
+    const creds = activeCredsRef.current;
+    const text = (commentDrafts[taskId] || '').trim();
+    if (!creds.url || !text || rcBusy) return;
+    setRcBusy(true);
+    setErrorMsg('');
+    try {
+      const res = await addTaskComment(creds.url, creds.token, taskId, text, forwardComments);
+      setCommentDrafts((prev) => ({ ...prev, [taskId]: '' }));
+      if (forwardComments && !res.forwarded) {
+        setErrorMsg('Comentario guardado en el plan (el puente VS Code no respondió para reenviarlo).');
+      }
+      await refreshOverview();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setRcBusy(false);
+    }
+  };
+
+  const handleToggleAlerts = async () => {
+    if (!alertsEnabled) {
+      const granted = await requestAlertPermissions();
+      if (!granted) {
+        setErrorMsg('Permiso de notificaciones denegado. Actívalo en Ajustes de Android.');
+        return;
+      }
+      setAlertsEnabled(true);
+      writeStorage(ALERTS_ENABLED_KEY, 'true');
+    } else {
+      setAlertsEnabled(false);
+      writeStorage(ALERTS_ENABLED_KEY, 'false');
+    }
+  };
+
+  const handleSaveNtfy = async () => {
+    const creds = activeCredsRef.current;
+    if (!creds.url || rcBusy) return;
+    setRcBusy(true);
+    setErrorMsg('');
+    try {
+      const res = await updateAlertConfig(creds.url, creds.token, ntfyInput.trim());
+      setAlertConfig(res.config);
+      setNtfyInput('');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setRcBusy(false);
+    }
+  };
+
+  const handleTestAlert = async (kind: 'done' | 'needs_help') => {
+    const creds = activeCredsRef.current;
+    if (!creds.url || rcBusy) return;
+    setRcBusy(true);
+    setErrorMsg('');
+    try {
+      const res = await triggerTestAlert(creds.url, creds.token, kind);
+      if (alertsEnabled) {
+        seenAlertIdsRef.current.add(res.alert.id);
+        await showLocalAlert(res.alert);
+      }
+      await refreshOverview();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setRcBusy(false);
+    }
+  };
+
   const pickerGroups = useMemo(() => {
     const q = modelQuery.trim().toLowerCase();
     return agents
@@ -1024,6 +1265,9 @@ export function App() {
   const vscSyncAgent = agents.find((a) => a.provider === 'vscode-chat');
   const vscBridgeOnline = Boolean(vscSyncAgent?.description.includes('conectado'));
   const workspacePathLabel = extractTerminalCwd('', workspaceRootUri) || 'Sin carpeta';
+  const pendingApprovals = approvals.filter((a) => a.status === 'pending');
+  const recentApprovals = approvals.filter((a) => a.status !== 'pending').slice(0, 6);
+  const diffCount = diffFiles.length;
 
   const statusText =
     status === 'connected'
@@ -1128,6 +1372,18 @@ export function App() {
             <IconClose size={15} />
           </button>
         </div>
+      )}
+
+      {status === 'connected' && activeTab !== 'agents' && pendingApprovals.length > 0 && (
+        <button class="banner-action" onClick={() => setActiveTab('agents')}>
+          <span>
+            ⚠️ {pendingApprovals.length}{' '}
+            {pendingApprovals.length === 1 ? 'comando esperando aprobación' : 'comandos esperando aprobación'}
+          </span>
+          <strong class="mono" style={{ fontSize: '11.5px' }}>
+            Revisar →
+          </strong>
+        </button>
       )}
 
       {activeTab === 'chat' && (
@@ -1240,13 +1496,35 @@ export function App() {
       {activeTab === 'files' && (
         <main class="pane stack">
           <div class="row-between">
-            <p class="section-label">ARCHIVOS DEL WORKSPACE</p>
-            {status === 'connected' && currentDirUri && (
+            <div class="seg-row" role="tablist" aria-label="Vista de archivos">
+              <button
+                class={`seg-btn ${filesMode === 'diffs' ? 'active' : ''}`}
+                onClick={() => {
+                  setFilesMode('diffs');
+                  setOpenFile(null);
+                }}
+              >
+                Cambios ({diffCount})
+              </button>
+              <button
+                class={`seg-btn ${filesMode === 'browse' ? 'active' : ''}`}
+                onClick={() => {
+                  setFilesMode('browse');
+                  setOpenDiff(null);
+                }}
+              >
+                Explorar
+              </button>
+            </div>
+            {status === 'connected' && (
               <button
                 class="btn"
-                aria-label="Refrescar archivos"
+                aria-label="Refrescar"
                 style={{ height: '32px', padding: '0 10px' }}
-                onClick={() => void loadDirectory(currentDirUri)}
+                onClick={() => {
+                  if (filesMode === 'diffs') void refreshOverview();
+                  else if (currentDirUri) void loadDirectory(currentDirUri);
+                }}
               >
                 <IconRefresh size={14} />
               </button>
@@ -1255,8 +1533,84 @@ export function App() {
 
           {status !== 'connected' ? (
             <div class="card">
-              <p class="muted">Conéctate a tu PC para explorar el repositorio en vivo.</p>
+              <p class="muted">Conéctate a tu PC para revisar cambios (diffs) y explorar el repositorio.</p>
             </div>
+          ) : filesMode === 'diffs' ? (
+            openDiff ? (
+              <div class="stack">
+                <div class="row-between">
+                  <button class="btn" onClick={() => setOpenDiff(null)}>
+                    <IconChevronLeft size={16} />
+                    <span>Volver</span>
+                  </button>
+                  <button class="btn primary" onClick={() => handleAskDiffAdjustment(openDiff.path)}>
+                    Pedir ajuste
+                  </button>
+                </div>
+                <span class="mono muted" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {openDiff.path}
+                </span>
+                {openDiff.truncated && (
+                  <div class="banner-warn">Diff truncado a 64 KB para ahorrar memoria móvil.</div>
+                )}
+                <div class="diff-box">
+                  {openDiff.diff.split(/\r?\n/).map((line, i) => {
+                    const cls = line.startsWith('+++') || line.startsWith('---') || line.startsWith('diff ') || line.startsWith('index ')
+                      ? 'meta'
+                      : line.startsWith('@@')
+                        ? 'hunk'
+                        : line.startsWith('+')
+                          ? 'add'
+                          : line.startsWith('-')
+                            ? 'del'
+                            : '';
+                    return (
+                      <div key={i} class={`diff-line ${cls}`}>
+                        {line || ' '}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : diffError ? (
+              <div class="card">
+                <p class="muted">{diffError}</p>
+              </div>
+            ) : diffFiles.length === 0 ? (
+              <div class="card">
+                <p class="muted">Sin cambios pendientes en Git. El árbol de trabajo está limpio.</p>
+              </div>
+            ) : (
+              <div class="stack" style={{ gap: '6px' }}>
+                {diffFiles.map((entry) => (
+                  <button
+                    key={entry.path}
+                    class="list-row"
+                    disabled={entry.blocked}
+                    style={{ opacity: entry.blocked ? 0.55 : 1 }}
+                    onClick={() => void handleOpenDiffFile(entry)}
+                  >
+                    <span class="list-row-main">
+                      <span class="mono muted" style={{ width: '20px', flexShrink: 0, fontSize: '11px' }}>
+                        {entry.status}
+                      </span>
+                      <span class="list-row-label mono" style={{ fontSize: '12.5px' }}>
+                        {entry.path}
+                      </span>
+                    </span>
+                    {entry.blocked ? (
+                      <span class="risk-pill high">BLOQ</span>
+                    ) : (
+                      <span class="row" style={{ gap: '5px', flexShrink: 0 }}>
+                        {entry.additions > 0 && <span class="diff-stat-add">+{entry.additions}</span>}
+                        {entry.deletions > 0 && <span class="diff-stat-del">-{entry.deletions}</span>}
+                        {entry.untracked && <span class="mono muted" style={{ fontSize: '10.5px' }}>nuevo</span>}
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            )
           ) : !workspaceRootUri ? (
             <div class="card">
               <p class="muted">
@@ -1465,46 +1819,285 @@ export function App() {
 
       {activeTab === 'agents' && (
         <main class="pane stack">
-          <p class="section-label">AGENTES CONECTADOS</p>
+          <div class="row-between">
+            <p class="section-label">APROBACIONES ({pendingApprovals.length})</p>
+            {status === 'connected' && (
+              <button
+                class="btn"
+                aria-label="Refrescar agentes"
+                style={{ height: '30px', padding: '0 10px' }}
+                onClick={() => void refreshOverview()}
+              >
+                <IconRefresh size={14} />
+              </button>
+            )}
+          </div>
+
           {status !== 'connected' ? (
             <div class="card">
-              <p class="muted">Conéctate a tu PC para ver los agentes disponibles en el host AHP.</p>
+              <p class="muted">
+                Conéctate a tu PC para aprobar comandos, comentar planes y seguir el avance en vivo.
+              </p>
               <button class="btn primary" onClick={() => setConnSheetOpen(true)}>
                 Configurar conexión
               </button>
             </div>
-          ) : agents.length === 0 ? (
-            <div class="card">
-              <p class="muted">El host conectado no reporta agentes activos.</p>
-            </div>
           ) : (
-            agents.map((agent) => (
-              <div key={agent.provider} class="card">
-                <div class="row-between">
-                  <strong>{agent.displayName}</strong>
-                  <span class="mono muted" style={{ fontSize: '11px' }}>
-                    {providerBadge(agent.provider)}
-                  </span>
+            <>
+              {pendingApprovals.length === 0 ? (
+                <div class="card">
+                  <p class="muted">
+                    El agente propone, tú apruebas. No hay comandos pendientes ahora.
+                  </p>
                 </div>
-                {agent.description && <p class="muted">{agent.description}</p>}
-                <div class="row-between">
-                  <span class="mono muted" style={{ fontSize: '11.5px' }}>
-                    {agent.models.length} {agent.models.length === 1 ? 'modelo' : 'modelos'}
-                  </span>
+              ) : (
+                pendingApprovals.map((item) => (
+                  <div key={item.id} class="card" style={{ borderColor: 'rgba(229, 160, 75, 0.45)' }}>
+                    <div class="row-between">
+                      <strong style={{ fontSize: '13.5px' }}>Quiere ejecutar</strong>
+                      <span class={`risk-pill ${item.riskLevel}`}>
+                        {item.riskLevel === 'high'
+                          ? 'RIESGO ALTO'
+                          : item.riskLevel === 'medium'
+                            ? 'RIESGO MEDIO'
+                            : 'RIESGO BAJO'}
+                      </span>
+                    </div>
+                    <pre class="approval-cmd">{item.command}</pre>
+                    <span class="mono muted" style={{ fontSize: '11px', wordBreak: 'break-all' }}>
+                      {item.cwd}
+                    </span>
+                    {item.reason && <p class="muted">{item.reason}</p>}
+                    <label class="field">
+                      <input
+                        type="text"
+                        value={approvalNote[item.id] || ''}
+                        placeholder="Nota opcional (ej. primero las pruebas)…"
+                        onInput={(e) =>
+                          setApprovalNote((prev) => ({
+                            ...prev,
+                            [item.id]: (e.currentTarget as HTMLInputElement).value
+                          }))
+                        }
+                      />
+                    </label>
+                    <div class="row">
+                      <button
+                        class="btn approve"
+                        style={{ flex: 1 }}
+                        disabled={rcBusy}
+                        onClick={() => void handleDecideApproval(item.id, true)}
+                      >
+                        ✓ Aprobar
+                      </button>
+                      <button
+                        class="btn danger"
+                        style={{ flex: 1 }}
+                        disabled={rcBusy}
+                        onClick={() => void handleDecideApproval(item.id, false)}
+                      >
+                        Rechazar
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+
+              <div class="card">
+                <span class="section-label">PROPONER COMANDO CON APROBACIÓN</span>
+                <label class="field">
+                  <input
+                    type="text"
+                    value={proposeCmd}
+                    placeholder="ej. git status  o  npm run typecheck"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    onInput={(e) => setProposeCmd((e.currentTarget as HTMLInputElement).value)}
+                  />
+                </label>
+                <div class="row">
+                  <input
+                    class="term-input"
+                    type="text"
+                    value={proposeReason}
+                    placeholder="Motivo (opcional)"
+                    onInput={(e) => setProposeReason((e.currentTarget as HTMLInputElement).value)}
+                  />
                   <button
                     class="btn primary"
-                    onClick={() => {
-                      const defaultModel = agent.models[0]?.id ?? '';
-                      setSelectedProvider(agent.provider);
-                      setSelectedModelId(defaultModel);
-                      void handleNewSession(agent.provider, defaultModel);
-                    }}
+                    disabled={rcBusy || !proposeCmd.trim()}
+                    onClick={() => void handleProposeCommand()}
                   >
-                    Iniciar chat
+                    Proponer
                   </button>
                 </div>
               </div>
-            ))
+
+              {recentApprovals.length > 0 && (
+                <>
+                  <p class="section-label">HISTORIAL DE APROBACIONES</p>
+                  {recentApprovals.map((item) => (
+                    <div key={item.id} class="card" style={{ gap: '6px' }}>
+                      <div class="row-between">
+                        <span class="mono muted" style={{ fontSize: '11px' }}>
+                          {item.status.toUpperCase()}
+                          {item.exitCode !== null ? ` · exit ${item.exitCode}` : ''}
+                        </span>
+                        <span class={`risk-pill ${item.riskLevel}`}>{item.riskLevel}</span>
+                      </div>
+                      <pre class="approval-cmd" style={{ fontSize: '11.5px', padding: '7px 10px' }}>
+                        {item.command}
+                      </pre>
+                      {item.comment && <p class="muted">Nota: {item.comment}</p>}
+                      {item.output && (
+                        <pre class="code-view" style={{ maxHeight: '140px', overflow: 'auto', fontSize: '11px' }}>
+                          {item.output}
+                        </pre>
+                      )}
+                    </div>
+                  ))}
+                </>
+              )}
+
+              <p class="section-label">AVANCE EN VIVO Y PLANES ({tasks.length})</p>
+              {tasks.length === 0 ? (
+                <div class="card">
+                  <p class="muted">
+                    Aquí verás en vivo cada tarea, barra de progreso y plan de pasos para comentar.
+                  </p>
+                </div>
+              ) : (
+                tasks.map((task) => {
+                  const statusLabel =
+                    task.status === 'working'
+                      ? 'EN VIVO'
+                      : task.status === 'waiting_approval'
+                        ? 'ESPERANDO APROBACIÓN'
+                        : task.status === 'waiting_input'
+                          ? 'REVISAR PLAN'
+                          : task.status === 'done'
+                            ? 'TERMINADO'
+                            : 'ERROR';
+                  const barClass =
+                    task.status === 'done'
+                      ? 'done'
+                      : task.status === 'error'
+                        ? 'error'
+                        : task.status === 'waiting_approval' || task.status === 'waiting_input'
+                          ? 'waiting'
+                          : '';
+                  return (
+                    <div key={task.id} class="card">
+                      <div class="row-between">
+                        <strong style={{ fontSize: '13.5px' }}>{task.title}</strong>
+                        <span class={`sync-badge ${task.status === 'done' || task.status === 'working' ? 'synced' : ''}`}>
+                          {statusLabel}
+                        </span>
+                      </div>
+                      <div class="progress-track">
+                        <div
+                          class={`progress-fill ${barClass}`}
+                          style={{ width: `${Math.max(4, task.progress)}%` }}
+                        />
+                      </div>
+                      {task.detail && <p class="muted">{task.detail}</p>}
+                      {task.steps.length > 0 && (
+                        <div class="step-list">
+                          {task.steps.map((s, idx) => (
+                            <div key={s.id} class={`step-row ${s.status}`}>
+                              <span class="mono" style={{ fontSize: '11px' }}>
+                                {s.status === 'done'
+                                  ? '✓'
+                                  : s.status === 'error'
+                                    ? '✕'
+                                    : s.status === 'active'
+                                      ? '▸'
+                                      : `${idx + 1})`}
+                              </span>
+                              <span>{s.label}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      {task.comments.length > 0 && (
+                        <div class="stack" style={{ gap: '4px' }}>
+                          {task.comments.map((c) => (
+                            <div key={c.id} class="comment-bubble">
+                              <strong style={{ color: 'var(--text)' }}>
+                                {c.author === 'mobile' ? 'Yo: ' : 'PC: '}
+                              </strong>
+                              {c.text}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      <div class="row">
+                        <input
+                          class="term-input"
+                          type="text"
+                          style={{ height: '34px', fontSize: '12.5px' }}
+                          value={commentDrafts[task.id] || ''}
+                          placeholder='Comentar plan (ej. "primero las pruebas")'
+                          onInput={(e) =>
+                            setCommentDrafts((prev) => ({
+                              ...prev,
+                              [task.id]: (e.currentTarget as HTMLInputElement).value
+                            }))
+                          }
+                        />
+                        <button
+                          class="btn"
+                          style={{ height: '34px', padding: '0 10px', fontSize: '12px' }}
+                          disabled={rcBusy || !(commentDrafts[task.id] || '').trim()}
+                          onClick={() => void handleCommentTask(task.id)}
+                        >
+                          Enviar
+                        </button>
+                      </div>
+                      <label class="check-row" style={{ fontSize: '11.5px' }}>
+                        <input
+                          type="checkbox"
+                          checked={forwardComments}
+                          onChange={(e) =>
+                            setForwardComments((e.currentTarget as HTMLInputElement).checked)
+                          }
+                        />
+                        <span>Enviar comentario también al chat de VS Code</span>
+                      </label>
+                    </div>
+                  );
+                })
+              )}
+
+              <p class="section-label">AGENTES CONECTADOS ({agents.length})</p>
+              {agents.map((agent) => (
+                <div key={agent.provider} class="card">
+                  <div class="row-between">
+                    <strong>{agent.displayName}</strong>
+                    <span class="mono muted" style={{ fontSize: '11px' }}>
+                      {providerBadge(agent.provider)}
+                    </span>
+                  </div>
+                  {agent.description && <p class="muted">{agent.description}</p>}
+                  <div class="row-between">
+                    <span class="mono muted" style={{ fontSize: '11.5px' }}>
+                      {agent.models.length} {agent.models.length === 1 ? 'modelo' : 'modelos'}
+                    </span>
+                    <button
+                      class="btn primary"
+                      onClick={() => {
+                        const defaultModel = agent.models[0]?.id ?? '';
+                        setSelectedProvider(agent.provider);
+                        setSelectedModelId(defaultModel);
+                        void handleNewSession(agent.provider, defaultModel);
+                      }}
+                    >
+                      Iniciar chat
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </>
           )}
         </main>
       )}
@@ -1574,6 +2167,70 @@ export function App() {
               </div>
             </>
           )}
+
+          <p class="section-label">ALERTAS (SOLO CUANDO IMPORTA)</p>
+          <div class="card">
+            <label class="check-row">
+              <input
+                type="checkbox"
+                checked={alertsEnabled}
+                onChange={() => void handleToggleAlerts()}
+              />
+              <span>Avisar cuando una tarea termina o necesita mi ayuda</span>
+            </label>
+            <div class="row">
+              <button
+                class="btn"
+                style={{ flex: 1, fontSize: '12px' }}
+                disabled={status !== 'connected' || rcBusy}
+                onClick={() => void handleTestAlert('done')}
+              >
+                Probar: Terminada
+              </button>
+              <button
+                class="btn"
+                style={{ flex: 1, fontSize: '12px' }}
+                disabled={status !== 'connected' || rcBusy}
+                onClick={() => void handleTestAlert('needs_help')}
+              >
+                Probar: Ayuda
+              </button>
+            </div>
+            <div class="stack" style={{ gap: '6px' }}>
+              <span class="muted" style={{ fontSize: '12px' }}>
+                Push opcional con pantalla apagada vía <span class="mono">ntfy</span> ($0, sin Firebase):{' '}
+                {alertConfig.ntfyConfigured ? `activo (${alertConfig.ntfyHost})` : 'desactivado'}.
+              </span>
+              <div class="row">
+                <input
+                  class="term-input"
+                  type="url"
+                  style={{ height: '34px', fontSize: '12px' }}
+                  value={ntfyInput}
+                  placeholder="https://ntfy.sh/tu-topic-privado"
+                  onInput={(e) => setNtfyInput((e.currentTarget as HTMLInputElement).value)}
+                />
+                <button
+                  class="btn"
+                  style={{ height: '34px', padding: '0 10px', fontSize: '12px' }}
+                  disabled={status !== 'connected' || rcBusy}
+                  onClick={() => void handleSaveNtfy()}
+                >
+                  {ntfyInput.trim() ? 'Guardar' : 'Limpiar'}
+                </button>
+              </div>
+            </div>
+            {alerts.length > 0 && (
+              <div class="stack" style={{ gap: '4px', marginTop: '4px' }}>
+                {alerts.slice(-5).reverse().map((a) => (
+                  <div key={a.id} class="comment-bubble">
+                    <strong style={{ color: 'var(--text)' }}>{a.title}</strong>
+                    <div>{a.body}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
 
           <p class="section-label">COLA SIN CONEXIÓN ({queue.length})</p>
           {queue.length === 0 ? (
@@ -1733,6 +2390,9 @@ export function App() {
         >
           <IconAgent size={19} />
           <span>Agentes</span>
+          {pendingApprovals.length > 0 && (
+            <span class="tab-badge">{pendingApprovals.length}</span>
+          )}
         </button>
       </nav>
 

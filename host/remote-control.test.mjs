@@ -1,0 +1,235 @@
+import { execFileSync } from 'node:child_process';
+import http from 'node:http';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import {
+  assessCommandRisk,
+  createAlertStore,
+  createApprovalStore,
+  createTaskPlanStore,
+  getFileDiff,
+  getWorkspaceDiffs
+} from './remote-control.mjs';
+import { startLocalHost } from './server.mjs';
+
+const BLOCKED_RE = /^(\.env(\..+)?|.*\.(jks|keystore|pem|p12|pfx)|id_rsa.*)$/i;
+
+describe('workspace diffs', () => {
+  it('lists modified/untracked files, computes numstat, blocks secrets, and rejects path traversal', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'vscm-diff-'));
+    try {
+      execFileSync('git', ['init'], { cwd: dir });
+      execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: dir });
+      execFileSync('git', ['config', 'user.name', 'Test'], { cwd: dir });
+
+      await writeFile(path.join(dir, 'app.txt'), 'line1\nline2\n', 'utf8');
+      await writeFile(path.join(dir, '.env'), 'SECRET=1\n', 'utf8');
+      execFileSync('git', ['add', 'app.txt'], { cwd: dir });
+      execFileSync('git', ['commit', '-m', 'init'], { cwd: dir });
+
+      await writeFile(path.join(dir, 'app.txt'), 'line1\nline2-edited\nline3\n', 'utf8');
+      await writeFile(path.join(dir, 'notes.txt'), 'hello\n', 'utf8');
+
+      const summary = await getWorkspaceDiffs(dir, { blockedRe: BLOCKED_RE });
+      expect(summary.ok).toBe(true);
+      const appEntry = summary.files.find((f) => f.path === 'app.txt');
+      const envEntry = summary.files.find((f) => f.path === '.env');
+      const notesEntry = summary.files.find((f) => f.path === 'notes.txt');
+
+      expect(appEntry).toMatchObject({ additions: 2, deletions: 1, blocked: false });
+      expect(envEntry).toMatchObject({ blocked: true, additions: 0, deletions: 0 });
+      expect(notesEntry).toMatchObject({ untracked: true, blocked: false });
+
+      const appDiff = await getFileDiff(dir, 'app.txt', { blockedRe: BLOCKED_RE });
+      expect(appDiff.ok).toBe(true);
+      expect(appDiff.diff).toContain('+line2-edited');
+      expect(appDiff.diff).toContain('-line2');
+
+      const notesDiff = await getFileDiff(dir, 'notes.txt', { blockedRe: BLOCKED_RE });
+      expect(notesDiff.ok).toBe(true);
+      expect(notesDiff.diff).toContain('+hello');
+
+      const blocked = await getFileDiff(dir, '.env', { blockedRe: BLOCKED_RE });
+      expect(blocked.ok).toBe(false);
+      expect(blocked.status).toBe(403);
+
+      const traversal = await getFileDiff(dir, '../outside.txt', { blockedRe: BLOCKED_RE });
+      expect(traversal.ok).toBe(false);
+      expect(traversal.status).toBe(400);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('command approvals, task plans, and alerts', () => {
+  it('assesses command risk levels accurately', () => {
+    expect(assessCommandRisk('git status')).toBe('low');
+    expect(assessCommandRisk('npm install lodash')).toBe('medium');
+    expect(assessCommandRisk('rm -rf /tmp/foo')).toBe('high');
+    expect(assessCommandRisk('git push --force origin main')).toBe('high');
+  });
+
+  it('requires explicit approval, prevents execution on reject, prevents double decide, and fires smart alerts', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'vscm-appr-'));
+    const executed = [];
+    const alerts = createAlertStore();
+    const tasks = createTaskPlanStore({ alertStore: alerts });
+    const approvals = createApprovalStore({
+      workspaceDir: dir,
+      taskStore: tasks,
+      alertStore: alerts,
+      executor: async (cmd) => {
+        executed.push(cmd);
+        return { exitCode: 0, output: `ran: ${cmd}` };
+      }
+    });
+
+    try {
+      // Reject flow never executes
+      const r1 = approvals.request({ command: 'echo dangerous', reason: 'test' });
+      expect(r1.status).toBe('pending');
+      expect(alerts.list().some((a) => a.kind === 'needs_help')).toBe(true);
+
+      const denied = await approvals.decide(r1.id, { approved: false, comment: 'no ejecutar' });
+      expect(denied.ok).toBe(true);
+      expect(denied.item.status).toBe('rejected');
+      expect(executed).toEqual([]);
+
+      const again = await approvals.decide(r1.id, { approved: true });
+      expect(again.ok).toBe(false);
+      expect(again.status).toBe(409);
+
+      // Approve flow executes once and triggers done alert
+      const r2 = approvals.request({ command: 'echo ok', reason: 'check' });
+      const ok = await approvals.decide(r2.id, { approved: true });
+      expect(ok.ok).toBe(true);
+      expect(ok.item.status).toBe('completed');
+      expect(ok.item.output).toBe('ran: echo ok');
+      expect(executed).toEqual(['echo ok']);
+      expect(alerts.list().some((a) => a.kind === 'done')).toBe(true);
+
+      // Task plans compute progress and record comments
+      const plan = tasks.upsert('plan-1', {
+        title: 'Arreglar login',
+        status: 'waiting_input',
+        steps: [
+          { label: 'Validar', status: 'done' },
+          { label: 'Probar', status: 'active' },
+          { label: 'Subir', status: 'pending' }
+        ]
+      });
+      expect(plan.progress).toBe(47);
+      const commented = tasks.addComment('plan-1', 'primero las pruebas');
+      expect(commented.task.comments).toHaveLength(1);
+      expect(commented.comment.text).toBe('primero las pruebas');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('validates ntfy URLs and sends best-effort push without secrets', async () => {
+    const received = [];
+    const srv = http.createServer((req, res) => {
+      const chunks = [];
+      req.on('data', (c) => chunks.push(c));
+      req.on('end', () => {
+        received.push({ url: req.url, headers: req.headers, body: Buffer.concat(chunks).toString('utf8') });
+        res.writeHead(200);
+        res.end('ok');
+      });
+    });
+    await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+    const port = srv.address().port;
+
+    try {
+      const alerts = createAlertStore();
+      expect(() => alerts.setNtfyUrl('http://ntfy.sh/public-topic')).toThrow(/https/i);
+      expect(() => alerts.setNtfyUrl('https://ntfy.sh/')).toThrow(/topic/i);
+      alerts.setNtfyUrl(`http://127.0.0.1:${port}/vsc-test-topic`);
+      alerts.emit({ kind: 'done', title: 'Listo', body: 'Sin secretos' });
+      await new Promise((r) => setTimeout(r, 150));
+      expect(received).toHaveLength(1);
+      expect(received[0].url).toBe('/vsc-test-topic');
+      expect(received[0].body).toBe('Sin secretos');
+    } finally {
+      await new Promise((r) => srv.close(r));
+    }
+  });
+
+  it('serves /api/overview and enforces CORS + auth over live host security gate', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'vscm-api-'));
+    const running = await startLocalHost({
+      port: 0,
+      host: '127.0.0.1',
+      authFile: path.join(dir, 'auth.json'),
+      workspaceDir: dir,
+      enableVsc: false,
+      enableTerminals: false,
+      autoDetectFreeLlm: false,
+      approvalExecutor: async (cmd) => ({ exitCode: 0, output: `ok:${cmd}` })
+    });
+
+    try {
+      const base = `http://127.0.0.1:${running.port}`;
+
+      // CORS preflight allowed for capacitor://localhost, denied for evil origin
+      const preOk = await fetch(`${base}/api/overview`, {
+        method: 'OPTIONS',
+        headers: { Origin: 'capacitor://localhost' }
+      });
+      expect(preOk.status).toBe(204);
+      expect(preOk.headers.get('access-control-allow-origin')).toBe('capacitor://localhost');
+
+      const preBad = await fetch(`${base}/api/overview`, {
+        method: 'OPTIONS',
+        headers: { Origin: 'https://evil.example' }
+      });
+      expect(preBad.status).toBe(403);
+
+      // Missing auth rejected
+      const unauth = await fetch(`${base}/api/overview`);
+      expect(unauth.status).toBe(401);
+
+      // Authenticated roundtrip: propose -> overview -> approve
+      const reqRes = await fetch(`${base}/api/approvals/request`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${running.token}`,
+          'Content-Type': 'application/json',
+          Origin: 'https://localhost'
+        },
+        body: JSON.stringify({ command: 'npm test', reason: 'Verificar cambios' })
+      });
+      expect(reqRes.status).toBe(201);
+      const { item } = await reqRes.json();
+
+      const ovRes = await fetch(`${base}/api/overview`, {
+        headers: { Authorization: `Bearer ${running.token}`, Origin: 'https://localhost' }
+      });
+      expect(ovRes.status).toBe(200);
+      expect(ovRes.headers.get('access-control-allow-origin')).toBe('https://localhost');
+      const ov = await ovRes.json();
+      expect(ov.approvals.some((a) => a.id === item.id && a.status === 'pending')).toBe(true);
+      expect(ov.alerts.some((a) => a.kind === 'needs_help')).toBe(true);
+
+      const decRes = await fetch(`${base}/api/approvals/${item.id}/decide`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${running.token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ approved: true })
+      });
+      expect(decRes.status).toBe(200);
+      const decided = await decRes.json();
+      expect(decided.item.status).toBe('completed');
+      expect(decided.item.output).toBe('ok:npm test');
+    } finally {
+      await running.close();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});

@@ -16,6 +16,7 @@ import {
   type StorageLike
 } from './queue.js';
 import {
+  buildHostHttpBase,
   buildWsUrl,
   extractSyncMeta,
   extractTerminalCwd,
@@ -256,6 +257,13 @@ describe('client helpers', () => {
     expect(formatVscVersionLabel('1.108.2', '1.0.0')).toBe('VSC-V1.0.0 (1.108.2)');
     expect(formatVscVersionLabel('', '1.0.0')).toBe('VSC-V1.0.0');
     expect(formatVscVersionLabel(undefined, undefined)).toBe('VSC-V1.0.0');
+  });
+
+  it('buildHostHttpBase converts ws/wss URLs to http/https without leaking ?tkn=', () => {
+    expect(buildHostHttpBase('ws://127.0.0.1:8765/?tkn=secret')).toBe('http://127.0.0.1:8765');
+    expect(buildHostHttpBase('wss://abc-8765.use.devtunnels.ms/?tkn=xyz')).toBe(
+      'https://abc-8765.use.devtunnels.ms'
+    );
   });
 });
 
