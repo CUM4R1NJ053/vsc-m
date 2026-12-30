@@ -9,7 +9,7 @@ Este documento describe con honestidad qué controles existen **hoy** y qué rie
 | Entorno | Nivel actual | Qué protege hoy | Qué falta |
 | :--- | :---: | :--- | :--- |
 | **USB local (`adb reverse` / `127.0.0.1`)** | **Recomendado** | Loopback estricto, clave fija de `8 dígitos` (`10⁸`), validación de `Origin`, bloqueo de archivos sensibles | Almacenamiento protegido por hardware (`AndroidKeyStore`) |
-| **Red local / LAN (opt-in `allowLan`, APK debug)** | **Solo redes de confianza** | `AHP_HOST_BIND` default `127.0.0.1`, clave de 8 dígitos, `ws://` restringido a RFC1918/loopback en `src/client.ts` | Cifrado TLS (`wss://`) — usa Tailscale en redes compartidas |
+| **Red local / LAN (opt-in `allowLan`, APK debug)** | **Solo redes de confianza** | `AHP_HOST_BIND` default `127.0.0.1`, clave de 8 dígitos, `ws://` restringido a RFC1918/loopback en `src/client.ts` | Cifrado TLS (`wss://`); usa Tailscale en redes compartidas |
 | **Red privada (`Tailscale serve` + `wss://`)** | **Aceptable uso personal** | Cifrado WireGuard + TLS + clave fija | Biometría, expiración/revocación por dispositivo y gestión de `origins` |
 | **Internet público / multi-usuario** | **No recomendado aún** | El cliente bloquea `ws://` remoto | Relay ciego, proxy endurecido, Keystore, auditoría completa |
 

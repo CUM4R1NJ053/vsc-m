@@ -9,7 +9,7 @@
 | Component | Version | Security fixes |
 | :--- | :--- | :---: |
 | App / Host (`package.json`) | `0.1.x` (`main`) | ✅ |
-| VS Code Extension (`companion-ext`) | `0.3.3` | ✅ |
+| VS Code Extension (`companion-ext`) | `0.3.x` | ✅ |
 | Older snapshots | `< 0.1.0` | ❌ |
 
 ---

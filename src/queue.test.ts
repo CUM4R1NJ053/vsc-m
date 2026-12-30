@@ -236,11 +236,11 @@ describe('client helpers', () => {
   it('extractTerminalCwd tracks the latest PowerShell prompt and extractSyncMeta reads VS Code badges', () => {
     expect(
       extractTerminalCwd(
-        'PS C:\\Users\\ADMIN\\Desktop\\vsc-m> cd src\nPS C:\\Users\\ADMIN\\Desktop\\vsc-m\\src> '
+        'PS C:\\repo\\vsc-m> cd src\nPS C:\\repo\\vsc-m\\src> '
       )
-    ).toBe('C:\\Users\\ADMIN\\Desktop\\vsc-m\\src');
-    expect(extractTerminalCwd('', 'file:///C:/Users/ADMIN/Desktop/vsc-m/')).toBe(
-      'C:\\Users\\ADMIN\\Desktop\\vsc-m'
+    ).toBe('C:\\repo\\vsc-m\\src');
+    expect(extractTerminalCwd('', 'file:///C:/repo/vsc-m/')).toBe(
+      'C:\\repo\\vsc-m'
     );
 
     expect(

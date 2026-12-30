@@ -9,9 +9,9 @@
 [![Node](https://img.shields.io/badge/Node-%3E%3D22.12.0-brightgreen.svg)](https://nodejs.org/)
 [![Android](https://img.shields.io/badge/Android-10%2B%20%28API%2029%29-3DDC84.svg)](android/variables.gradle)
 
-**Controla tu VS Code real de escritorio, agentes de IA (Copilot y modelos locales), diffs de Git, aprobaciones de comandos y terminal integrada desde cualquier Android 10+ — 100% self-hosted, costo `$0` y fluido incluso en gama de entrada (`Infinix X6525`).**
+**Controla tu VS Code de escritorio, agentes de IA (Copilot y modelos locales), diffs de Git, aprobaciones de comandos y terminal integrada desde Android 10+. Self-hosted, gratis (`$0`) y probado en hardware modesto (`Infinix X6525`).**
 
-Sin cuentas en la nube. Sin telemetría. Sin obligarte a actualizar VS Code (compatible con versiones clásicas `1.90–1.128.x` mediante la extensión puente y modernas `1.129+` vía AHP).
+Sin cuentas en la nube, sin telemetría y sin obligarte a actualizar VS Code. Funciona con VS Code `1.90–1.128.x` mediante la extensión puente y con `1.129+` vía AHP.
 
 ---
 
@@ -31,16 +31,16 @@ Sin cuentas en la nube. Sin telemetría. Sin obligarte a actualizar VS Code (com
 
 ---
 
-## Arquitectura en 1 vistazo
+## Arquitectura
 
-**AHP** (*Agent Host Protocol*, `@microsoft/agent-host-protocol@1.1.0`) es un protocolo JSON-RPC sobre WebSocket que permite a la app móvil comunicarse con agentes, sesiones, archivos y terminales de forma independiente a la versión de VS Code.
+**AHP** (*Agent Host Protocol*, `@microsoft/agent-host-protocol@1.1.0`) es un protocolo JSON-RPC sobre WebSocket que desacopla la app móvil de la versión de VS Code.
 
 ```mermaid
 flowchart LR
     Phone["App Android (Capacitor + Preact)\no Chrome móvil (puerto 5173)"]
     Transport["USB (adb reverse) / LAN privada (debug)\no Microsoft Dev Tunnel / Tailscale (wss://)"]
     Host["Host Node.js (host/server.mjs)\nCompuerta de seguridad + Puerto 8765"]
-    Ext["Extensión VS Code\ncompanion-ext (v0.3.3, 127.0.0.1)"]
+    Ext["Extensión VS Code\ncompanion-ext (v0.3.4, 127.0.0.1)"]
     VSC["VS Code escritorio (>= 1.90)\nChat, modelos y terminal"]
     Alerts["Alertas locales opcionales\no push ntfy (https://)"]
 
@@ -51,18 +51,18 @@ flowchart LR
     Host -.-> Alerts
 ```
 
-Construido con **Preact `10.29.8`**, **Vite `8.4.5`**, **TypeScript `5.9.3`**, **Capacitor `8.7.1`** y **Node.js `>= 22.12.0`**.
+Stack: Preact `10.29.8`, Vite `8.4.5`, TypeScript `5.9.3`, Capacitor `8.7.1` y Node.js `>= 22.12.0`. La interfaz permite cambiar entre **español e inglés** (botón `ES | EN` en la app y ajuste `vscMobileBridge.language` en la extensión).
 
 ---
 
-## Por qué es seguro (y límites honestos)
+## Seguridad y límites
 
-- **Loopback por defecto y doble nivel de clave:** `host/server.mjs` escucha solo en `127.0.0.1:8765` salvo que actives `allowLan`. En USB/LAN local usa una **clave fija de 8 dígitos** (`.vsc-bridge/host-auth.json`); para túneles públicos (incluido Dev Tunnel `--allow-anonymous`) exige **`AHP_HOST_TOKEN` (`>= 16` caracteres; recomendado `32+` bytes aleatorios)**.
-- **Comparación en tiempo constante y bloqueo anti-fuerza bruta:** los tokens se validan con SHA-256 + `crypto.timingSafeEqual`. Tras **5 intentos fallidos**, la IP recibe **`HTTP 429` + `Retry-After`** con backoff exponencial (1–64 min). Orígenes desconocidos (`Origin`) se rechazan con **`HTTP 403`** en HTTP, preflight CORS y WebSocket.
+- **Loopback por defecto y doble nivel de clave:** `host/server.mjs` escucha solo en `127.0.0.1:8765` salvo que actives `allowLan`. En USB/LAN local usa una **clave fija de 8 dígitos** (`.vsc-bridge/host-auth.json`). Para túneles públicos (incluido Dev Tunnel `--allow-anonymous`) exige **`AHP_HOST_TOKEN`** (`>= 16` caracteres, recomendado `32+` bytes aleatorios).
+- **Comparación en tiempo constante y límite de intentos:** los tokens se validan con SHA-256 + `crypto.timingSafeEqual`. Tras **5 intentos fallidos**, la IP recibe **`HTTP 429` + `Retry-After`** con backoff exponencial (1 a 64 min). Orígenes desconocidos (`Origin`) se rechazan con **`HTTP 403`** en HTTP, preflight CORS y WebSocket.
 - **Bloqueo de archivos sensibles y límite de 64 KB:** el explorador y el visor de Git diff truncan vistas a **`64 KB`**, rechazan path traversal (`400`) y bloquean `.env`, `.env.*`, `*.jks`, `*.keystore`, `*.pem`, `*.p12`, `*.pfx` e `id_rsa*` (`403`).
-- **Aprobación manual y cadena de suministro:** los comandos propuestos nunca se ejecutan solos — revisas riesgo (`low`/`medium`/`high`), comando completo y `cwd` antes de tocar **Aprobar**. `npm audit --omit=dev` reporta **`0 vulnerabilities`**.
+- **Aprobación manual:** los comandos propuestos nunca se ejecutan solos. Ves el nivel de riesgo (`low`/`medium`/`high`), el comando completo y el `cwd` antes de tocar **Aprobar**. `npm audit --omit=dev` reporta **`0 vulnerabilities`**.
 
-> **Advertencias honestas:** los comandos aprobados y la terminal enlazada tienen permisos de tu usuario en el PC. Si marcas *Recordar este dispositivo*, la clave se guarda hoy en `localStorage` del WebView (`AndroidKeyStore` + biometría están en el roadmap). Puedes revocar/rotar el acceso en cualquier momento con `npm run host -- --rotate-key` y pulsar **Olvidar clave guardada** en el teléfono.
+> **Advertencias:** los comandos aprobados y la terminal enlazada tienen permisos de tu usuario en el PC. Si marcas *Recordar este dispositivo*, la clave se guarda en `localStorage` del WebView (`AndroidKeyStore` + biometría siguen pendientes). Puedes rotarla en cualquier momento con `npm run host -- --rotate-key` y pulsar **Olvidar clave guardada** en el teléfono.
 
 Ver [SECURITY.md](SECURITY.md) (inglés) · [docs/SECURITY.md](docs/SECURITY.md) (español) · [PRIVACY.md](PRIVACY.md).
 
@@ -75,16 +75,16 @@ Ver [SECURITY.md](SECURITY.md) (inglés) · [docs/SECURITY.md](docs/SECURITY.md)
 - **PC:** Node.js `>= 22.12.0`, Git, VS Code `>= 1.90.0` (probado en `1.108.2`) y ADB (`platform-tools`) para USB.
 - **Teléfono:** Android `10+` (`minSdk=29`, `targetSdk=36`, WebView Chromium `77+`).
 
-### Opción A — Usuarios finales (GitHub Releases)
+### Opción A: GitHub Releases (precompilado)
 
 Descarga el pre-release ([**`v0.1.0-beta.1`**](https://github.com/CUM4R1NJ053/vsc-m/releases/tag/v0.1.0-beta.1)) o revisa todos los [**Releases**](https://github.com/CUM4R1NJ053/vsc-m/releases):
 - `vsc-mobile-debug.apk` *(pre-release debug mientras se configura un keystore permanente de firma)*
-- `vsc-mobile-bridge-0.3.3.vsix` (extensión de VS Code; instalar con `code --install-extension vsc-mobile-bridge-0.3.3.vsix --force`)
+- `vsc-mobile-bridge-0.3.3.vsix` (incluida en `v0.1.0-beta.1`; instalar con `code --install-extension vsc-mobile-bridge-0.3.3.vsix --force`)
 - `SHA256SUMS.txt` (verifica los checksums antes de instalar)
 
 Recarga VS Code (`Ctrl+Shift+P` → `Developer: Reload Window`) y conéctate con la clave de 8 dígitos visible en la barra inferior de VS Code.
 
-### Opción B — Desde código (modo dev / USB)
+### Opción B: Desde código (modo dev / USB)
 
 1. **Clona e instala dependencias:**
    ```bash
@@ -93,11 +93,11 @@ Recarga VS Code (`Ctrl+Shift+P` → `Developer: Reload Window`) y conéctate con
    npm install
    ```
 
-2. **Empaqueta e instala la extensión de VS Code (`v0.3.3`):**
-   - **Multiplataforma (Windows, macOS, Linux — Node 22+):**
+2. **Empaqueta e instala la extensión de VS Code (`v0.3.4`):**
+   - **Multiplataforma (Windows, macOS, Linux, Node 22+):**
      ```bash
      node scripts/package-vsix.mjs
-     code --install-extension "dist/vsc-mobile-bridge-0.3.3.vsix" --force
+     code --install-extension "dist/vsc-mobile-bridge-0.3.4.vsix" --force
      ```
    - **Windows PowerShell (empaqueta e instala en un solo comando):**
      ```powershell
@@ -150,12 +150,12 @@ Recarga VS Code (`Ctrl+Shift+P` → `Developer: Reload Window`) y conéctate con
 | :--- | :--- |
 | `src/` | App móvil Preact + TypeScript, cliente AHP, cola offline, alertas locales y tests unitarios |
 | `host/` | Servidor AHP en Node.js (`server.mjs`), API de control remoto (`remote-control.mjs`), tests de seguridad y E2E |
-| `companion-ext/` | Extensión de VS Code (`local.vsc-mobile-bridge` `v0.3.3`) para control 1-click y puente loopback |
+| `companion-ext/` | Extensión de VS Code (`local.vsc-mobile-bridge` `v0.3.4`) para control 1-click y puente loopback |
 | `android/` | Proyecto Android Capacitor `8.7.1` (`minSdk=29`, `targetSdk=36`, config de red loopback en release) |
 | `scripts/` | Empaquetador `.vsix` multiplataforma (`package-vsix.mjs`), instalador PowerShell, validador SDK y setup |
-| `docs/` | Guías (`INSTALLATION`, `CONNECTIONS`, `ARCHITECTURE`, `SECURITY`, `TROUBLESHOOTING`, `ROADMAP`), capturas y reportes |
+| `docs/` | Guías (`INSTALLATION`, `CONNECTIONS`, `ARCHITECTURE`, `SECURITY`, `TROUBLESHOOTING`, `ROADMAP`) y capturas |
 | `templates/` | Plantilla opcional `copilot-instructions.md` |
-| `tools/` | Submódulos opcionales (`Decepticon`, `nanolize`, `ruflo`) — no hacen falta para ejecutar VSC Mobile |
+| `tools/` | Submódulos opcionales (`Decepticon`, `nanolize`, `ruflo`), no hacen falta para ejecutar VSC Mobile |
 
 ---
 
@@ -169,12 +169,12 @@ npm run typecheck && npm test && npm run test:e2e && npm run build && npm run ch
 
 ---
 
-## Nota del creador (historia de origen)
+## Origen
 
-Este proyecto nació por pura necesidad. Quería controlar mi VS Code real y mis agentes de IA desde el teléfono Android, y cuando Google lanzó **Antigravity** para móvil, exigía versiones más recientes del sistema y no era compatible con mi equipo. En lugar de esperar, decidí crear una alternativa open source y self-hosted que funcione en cualquier Android 10+, cueste `$0` y mantenga el control total sobre tu código.
+Empecé este proyecto porque quería controlar mi VS Code de escritorio y mis agentes desde el teléfono, y la app móvil de Antigravity de Google pedía una versión más nueva de Android que la de mi equipo. Así armé un cliente open source y self-hosted que corre en Android 10+ y cuesta `$0`.
 
 ---
 
 ## Licencia
 
-[MIT](LICENSE.txt) — © 2026 Jose Cumarin (CUM4R1NJ053).
+[MIT](LICENSE.txt) © 2026 Jose Cumarin (CUM4R1NJ053).

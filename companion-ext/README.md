@@ -1,6 +1,6 @@
 # VSC Mobile Bridge (Extensión de VS Code)
 
-Extensión local (`local.vsc-mobile-bridge` **`v0.3.3`**) que conecta **VS Code (`>= 1.90.0`)** con **VSC Mobile** en Android (`10–16+`), sin modificar ni obligar a actualizar VS Code (probada en **`1.108.2`** sobre Windows 10 LTSB).
+Extensión local (`local.vsc-mobile-bridge` **`v0.3.4`**) que conecta **VS Code (`>= 1.90.0`)** con **VSC Mobile** en Android (`10–16+`), sin modificar ni obligar a actualizar VS Code (probada en **`1.108.2`** sobre Windows 10 LTSB).
 
 ---
 
@@ -39,20 +39,20 @@ Extensión local (`local.vsc-mobile-bridge` **`v0.3.3`**) que conecta **VS Code 
 
 ## Instalación (desde la raíz de `vsc-m`)
 
-**Multiplataforma (Node 22+, genera `dist/vsc-mobile-bridge-0.3.3.vsix`):**
+**Multiplataforma (Node 22+, genera `dist/vsc-mobile-bridge-0.3.4.vsix`):**
 
 ```bash
 npm run package:vsix
-code --install-extension "dist/vsc-mobile-bridge-0.3.3.vsix" --force
+code --install-extension "dist/vsc-mobile-bridge-0.3.4.vsix" --force
 ```
 
-**Windows (PowerShell — empaqueta e instala en un solo comando):**
+**Windows (PowerShell, empaqueta e instala en un solo comando):**
 
 ```powershell
 .\scripts\pack-extension.ps1 -Install -Force
 ```
 
-El script PowerShell genera `%TEMP%\vsc-mobile-bridge-0.3.3.vsix` (lee la versión automáticamente desde `package.json`). Ambos empaquetadores incluyen `README.md` y `LICENSE.txt`.
+El script PowerShell genera `%TEMP%\vsc-mobile-bridge-0.3.4.vsix` (lee la versión automáticamente desde `package.json`). Ambos empaquetadores incluyen `README.md` y `LICENSE.txt`.
 
 Después de instalar, recarga VS Code una vez: **`Ctrl+Shift+P` → `Developer: Reload Window`**.
 
@@ -68,14 +68,16 @@ Después de instalar, recarga VS Code una vez: **`Ctrl+Shift+P` → `Developer: 
 | `VSC Mobile: Reiniciar todo` | `vscMobileBridge.restart` | Apaga y vuelve a iniciar todos los servicios |
 | `VSC Mobile: Abrir terminal enlazada 2 vías` | `vscMobileBridge.mirrorTerminal` | Crea/muestra la terminal **`VSC Mobile`** con `Start-Transcript` (Windows) |
 | `VSC Mobile: Ver estado y clave fija` | `vscMobileBridge.status` | Muestra URL, estado por puerto, clave de 8 dígitos e `ID de equipo`, con botones para copiar URL y clave |
+| `VSC Mobile: Switch Language (Auto / ES / EN)` | `vscMobileBridge.toggleLanguage` | Cambia el idioma de los menús y avisos entre `auto`, `es` y `en` |
 
-Además, el menú de la barra inferior incluye acciones para **Rotar clave fija**, **Modo Red local (LAN)**, **Remoto: Microsoft Dev Tunnel** (exige `AHP_HOST_TOKEN >= 16` caracteres), **Reaplicar túneles USB (`adb reverse`)**, **Activar/Desactivar `autoStart`**, **Configurar ruta del proyecto** y **Ver logs** (`OutputChannel: VSC Mobile`).
+Además, el menú de la barra inferior incluye acciones para **Rotar clave fija**, **Modo Red local (LAN)**, **Remoto: Microsoft Dev Tunnel** (exige `AHP_HOST_TOKEN >= 16` caracteres), **Reaplicar túneles USB (`adb reverse`)**, **Activar/Desactivar `autoStart`**, **Configurar ruta del proyecto**, **Idioma / Language** y **Ver logs** (`OutputChannel: VSC Mobile`).
 
 | Ajuste | Tipo | Por defecto | Descripción |
 | :--- | :--- | :--- | :--- |
 | `vscMobileBridge.autoStart` | `boolean` | `true` | Inicia automáticamente los servicios al abrir VS Code |
 | `vscMobileBridge.allowLan` | `boolean` | `false` | Permite conexiones directas por red local/Wi-Fi (`AHP_HOST_BIND=0.0.0.0:8765`) sin cable USB ni ADB (`ws://` sin cifrado TLS) |
 | `vscMobileBridge.projectPath` | `string` | `""` | Ruta local del repo `vsc-m` (se detecta al abrir la carpeta del proyecto) |
+| `vscMobileBridge.language` | `string` | `"auto"` | Idioma de la extensión (`"auto"`, `"es"` o `"en"`; `auto` sigue el idioma de VS Code) |
 
 ---
 
@@ -90,9 +92,9 @@ Además, el menú de la barra inferior incluye acciones para **Rotar clave fija*
 
 ## Archivos
 
-- `extension.js` — Lógica de la extensión, servidor loopback y gestión de procesos.
-- `package.json` — Manifiesto (`local.vsc-mobile-bridge` `0.3.3`), comandos y ajustes.
-- `README.md` — Este documento.
+- `extension.js`: lógica de la extensión, servidor loopback, traducciones ES/EN y gestión de procesos.
+- `package.json`: manifiesto (`local.vsc-mobile-bridge` `0.3.4`), comandos y ajustes.
+- `README.md`: este documento.
 
 Para la guía completa de la app móvil, conexión sin USB y arquitectura general, consulta el [README principal](../README.md).
 
@@ -115,11 +117,11 @@ tailscale serve --bg --https=443 http://127.0.0.1:5173
 tailscale serve --bg --https=8766 http://127.0.0.1:8765
 ```
 
-1. **En el teléfono**, usa estas URLs:
+4. **En el teléfono**, usa estas URLs:
    - App web: `https://<tu-pc>.<tu-tailnet>.ts.net`
    - WebSocket: `wss://<tu-pc>.<tu-tailnet>.ts.net:8766`
 
-2. **Pega tu clave fija** una vez y marca *Recordar este dispositivo* en la app móvil
+5. **Pega tu clave fija** una vez y marca *Recordar este dispositivo* en la app móvil.
 
 ### ¿Por qué Tailscale funciona con datos móviles?
 

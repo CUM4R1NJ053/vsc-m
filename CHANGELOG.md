@@ -3,6 +3,16 @@
 All notable changes to **VSC Mobile** will be documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+- **Language switcher (ES / EN)** in the mobile app (`src/i18n.ts` with `ES | EN` toggle in Connect, Drawer, and Activity) and in the VS Code extension (`vscMobileBridge.language` = `auto` / `es` / `en`, command `vscMobileBridge.toggleLanguage`, bumped to `0.3.4`).
+- i18n parity and fallback tests in `src/i18n.test.ts`.
+
+### Changed
+- Rewrote public documentation (`README.md`, `README.es.md`, `companion-ext/README.md`, `docs/*.md`) in plain, direct prose and updated extension version references to `0.3.4`.
+- Extension now reads its own version dynamically from `companion-ext/package.json`.
+
 ## [0.1.0-beta.1] - 2026-12-30
 
 > First public pre-release. Companion VS Code extension version: `0.3.3`. Android `versionName "1.0"` / `versionCode 1` (debug APK pre-release until permanent release signing secrets are configured).

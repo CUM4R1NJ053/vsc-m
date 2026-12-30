@@ -1,8 +1,8 @@
 {
   "name": "vsc-mobile-bridge",
   "displayName": "VSC Mobile Bridge",
-  "description": "Control total a 1 click y puente local (127.0.0.1) para VSC Mobile: enciende/apaga/reinicia host AHP, Vite y ADB reverse, y sincroniza chat, modelo y terminal en VS Code 1.90+.",
-  "version": "0.3.3",
+  "description": "One-click local controller and loopback bridge (127.0.0.1) for VSC Mobile: manage the AHP host, Vite, and ADB reverse tunnels, and sync chat, models, and terminals in VS Code 1.90+.",
+  "version": "0.3.4",
   "publisher": "local",
   "license": "MIT",
   "homepage": "https://github.com/CUM4R1NJ053/vsc-m#readme",
@@ -27,27 +27,31 @@
     "commands": [
       {
         "command": "vscMobileBridge.menu",
-        "title": "VSC Mobile: Panel de control"
+        "title": "VSC Mobile: Control Panel"
       },
       {
         "command": "vscMobileBridge.start",
-        "title": "VSC Mobile: Encender todo"
+        "title": "VSC Mobile: Start All"
       },
       {
         "command": "vscMobileBridge.stop",
-        "title": "VSC Mobile: Apagar todo"
+        "title": "VSC Mobile: Stop All"
       },
       {
         "command": "vscMobileBridge.restart",
-        "title": "VSC Mobile: Reiniciar todo"
+        "title": "VSC Mobile: Restart All"
       },
       {
         "command": "vscMobileBridge.mirrorTerminal",
-        "title": "VSC Mobile: Abrir terminal enlazada 2 vías"
+        "title": "VSC Mobile: Open 2-Way Linked Terminal"
       },
       {
         "command": "vscMobileBridge.status",
-        "title": "VSC Mobile: Ver estado y clave fija"
+        "title": "VSC Mobile: Status and Fixed Key"
+      },
+      {
+        "command": "vscMobileBridge.toggleLanguage",
+        "title": "VSC Mobile: Switch Language (Auto / ES / EN)"
       }
     ],
     "configuration": {
@@ -56,17 +60,27 @@
         "vscMobileBridge.autoStart": {
           "type": "boolean",
           "default": true,
-          "description": "Iniciar automáticamente el puente, host AHP (8765), interfaz web (5173) y túneles ADB al abrir VS Code."
+          "description": "Start the local bridge, AHP host (8765), web UI (5173), and ADB tunnels automatically when VS Code opens."
         },
         "vscMobileBridge.allowLan": {
           "type": "boolean",
           "default": false,
-          "description": "Permitir conexiones directas por red local/Wi-Fi (bind 0.0.0.0:8765) sin cable USB ni ADB. Advertencia: ws:// no usa cifrado TLS en LAN."
+          "description": "Allow direct LAN/Wi-Fi connections (bind 0.0.0.0:8765) without USB or ADB. Warning: ws:// has no TLS encryption on LAN."
         },
         "vscMobileBridge.projectPath": {
           "type": "string",
           "default": "",
-          "description": "Ruta del proyecto VSC Mobile (se detecta y guarda automáticamente al abrir la carpeta del repo)."
+          "description": "Path to the VSC Mobile repository (auto-detected when opening the project folder)."
+        },
+        "vscMobileBridge.language": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "es",
+            "en"
+          ],
+          "default": "auto",
+          "description": "UI language for VSC Mobile Bridge menus and notifications (auto follows VS Code display language)."
         }
       }
     }

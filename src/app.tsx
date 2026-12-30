@@ -47,6 +47,14 @@ import {
   type HostAlertItem,
   type TaskPlanItem
 } from './client.js';
+import {
+  detectInitialLang,
+  LANG_STORAGE_KEY,
+  localizeQueueError,
+  t as tr,
+  type Lang,
+  type TranslationKey
+} from './i18n.js';
 import { requestAlertPermissions, showLocalAlert } from './notifications.js';
 import {
   IconActivity,
@@ -88,12 +96,6 @@ const REMEMBER_KEY = 'vsc-mobile-ahp.remember-device.v1';
 const LAST_MODEL_KEY = 'vsc-mobile-ahp.last-model.v3';
 const ALERTS_ENABLED_KEY = 'vsc-mobile-ahp.alerts-enabled.v1';
 const QUICK_TERM_COMMANDS = ['pwd', 'dir', 'git status', 'cd ..'];
-
-const STARTER_PROMPTS = [
-  'Revisa el estado general del proyecto y dime qué archivos conviene mejorar.',
-  'Explica brevemente qué hace este repositorio y cómo arrancarlo.',
-  'Busca posibles errores o riesgos en el código actual.'
-];
 
 function readStorage(key: string): string {
   try {
@@ -195,29 +197,29 @@ function RichText({ text }: { text: string }) {
   );
 }
 
-function providerShortLabel(provider: string, agents: HostAgentInfo[]): string {
-  if (provider === 'vscode-chat') return 'VS Code';
-  if (provider === 'agente-vsc') return 'VSC · Cola';
-  if (provider === 'freellmapi') return 'FreeLLMAPI (directo)';
-  if (provider === 'local-echo') return 'Eco local';
+function providerShortLabel(provider: string, agents: HostAgentInfo[], lang: Lang): string {
+  if (provider === 'vscode-chat') return tr(lang, 'providerVscShort');
+  if (provider === 'agente-vsc') return tr(lang, 'providerQueueShort');
+  if (provider === 'freellmapi') return tr(lang, 'providerDirectShort');
+  if (provider === 'local-echo') return tr(lang, 'providerEchoShort');
   const found = agents.find((a) => a.provider === provider);
   return found ? found.displayName : provider;
 }
 
-function providerSectionTag(provider: string): string {
-  if (provider === 'vscode-chat') return 'SINCRONIZADO · MISMO CHAT';
-  if (provider === 'agente-vsc') return 'COLA DE TAREAS VSC';
-  if (provider === 'freellmapi' || provider === 'openai-compatible') return 'SOLO MÓVIL · SIN VS CODE';
-  return 'DEV';
+function providerSectionTag(provider: string, lang: Lang): string {
+  if (provider === 'vscode-chat') return tr(lang, 'sectionSynced');
+  if (provider === 'agente-vsc') return tr(lang, 'sectionQueue');
+  if (provider === 'freellmapi' || provider === 'openai-compatible') return tr(lang, 'sectionDirect');
+  return tr(lang, 'sectionDev');
 }
 
 function isDirectLlmProvider(provider: string): boolean {
   return provider === 'freellmapi' || provider === 'openai-compatible';
 }
 
-function providerBadge(provider: string): string {
+function providerBadge(provider: string, lang: Lang): string {
   if (provider === 'freellmapi' || provider === 'openai-compatible') return 'LLM';
-  if (provider === 'agente-vsc') return 'COLA';
+  if (provider === 'agente-vsc') return tr(lang, 'badgeTagQueue');
   if (provider === 'vscode-chat') return 'VSC';
   return 'DEV';
 }
@@ -225,6 +227,46 @@ function providerBadge(provider: string): string {
 export function App() {
   const initialRemember = readStorage(REMEMBER_KEY) !== 'false';
   const initialModel = readSavedModel();
+
+  const [lang, setLang] = useState<Lang>(() => detectInitialLang());
+  const tx = (key: TranslationKey, vars?: Record<string, string | number>) => tr(lang, key, vars);
+  const langRef = useRef<Lang>(lang);
+  langRef.current = lang;
+
+  useEffect(() => {
+    try {
+      document.documentElement.lang = lang;
+    } catch {
+      // Ignore DOM access errors.
+    }
+  }, [lang]);
+
+  const handleSetLang = (next: Lang) => {
+    setLang(next);
+    langRef.current = next;
+    writeStorage(LANG_STORAGE_KEY, next);
+  };
+
+  const renderLangToggle = () => (
+    <div class="lang-toggle" role="group" aria-label={tx('langLabel')}>
+      <button
+        type="button"
+        class={`lang-btn ${lang === 'es' ? 'active' : ''}`}
+        aria-pressed={lang === 'es'}
+        onClick={() => handleSetLang('es')}
+      >
+        {tx('langEs')}
+      </button>
+      <button
+        type="button"
+        class={`lang-btn ${lang === 'en' ? 'active' : ''}`}
+        aria-pressed={lang === 'en'}
+        onClick={() => handleSetLang('en')}
+      >
+        {tx('langEn')}
+      </button>
+    </div>
+  );
 
   const [wsUrl, setWsUrl] = useState(readLastUrl);
   const [token, setToken] = useState(() => (initialRemember ? readStorage(SAVED_TOKEN_KEY) : ''));
@@ -357,7 +399,7 @@ export function App() {
         if (item.status === 'ENVIANDO') clearAckTimer(item.id);
       }
       updateQueue((prev) =>
-        markAllSendingUnknown(prev, 'Conexión cerrada antes de confirmar el envío.')
+        markAllSendingUnknown(prev, tr(langRef.current, 'connClosedBeforeAck'))
       );
     }
 
@@ -530,7 +572,7 @@ export function App() {
       writeStorage(REMEMBER_KEY, rememberDevice ? 'true' : 'false');
     } catch (err) {
       setStatus('error');
-      setErrorMsg(err instanceof Error ? err.message : 'URL WebSocket inválida.');
+      setErrorMsg(err instanceof Error ? err.message : tr(langRef.current, 'connInvalidUrl'));
       return;
     }
 
@@ -569,7 +611,7 @@ export function App() {
         for await (const state of conn.client.stateChanges()) {
           if (connRef.current !== conn) break;
           if (state.status === 'closed' && state.reason.type === 'transport') {
-            await disconnect('error', `Conexión perdida: ${state.reason.error.message}`);
+            await disconnect('error', `${tr(langRef.current, 'connLostPrefix')}${state.reason.error.message}`);
             break;
           }
         }
@@ -586,7 +628,7 @@ export function App() {
               clearAckTimer(match.id);
               if (rejectionReason) {
                 updateQueue((prev) =>
-                  markPending(prev, match.id, `Rechazado por el host: ${rejectionReason}`)
+                  markPending(prev, match.id, `${tr(langRef.current, 'connRejectedPrefix')}${rejectionReason}`)
                 );
               } else {
                 updateQueue((prev) => removeQueueItem(prev, match.id));
@@ -605,7 +647,7 @@ export function App() {
               selectedSessionUriRef.current = '';
               setChatUri('');
               setChatState(null);
-              setErrorMsg('La sesión activa fue eliminada en el host.');
+              setErrorMsg(tr(langRef.current, 'connSessionRemoved'));
             } else if (list.length === 0) {
               setSelectedSessionUri('');
               selectedSessionUriRef.current = '';
@@ -633,8 +675,8 @@ export function App() {
       setStatus('error');
       setErrorMsg(
         err instanceof Error
-          ? `No se pudo conectar: ${err.message}`
-          : 'No se pudo conectar al host AHP.'
+          ? `${tr(langRef.current, 'connFailedPrefix')}${err.message}`
+          : tr(langRef.current, 'connFailedGeneric')
       );
     }
   };
@@ -676,7 +718,7 @@ export function App() {
             {
               resource: uri,
               provider: provider ?? 'local',
-              title: 'Nueva conversación',
+              title: tr(langRef.current, 'newConversationTitle'),
               status: 1,
               createdAt: nowIso,
               modifiedAt: nowIso
@@ -741,14 +783,14 @@ export function App() {
     const conn = connRef.current;
     const targetChat = overrideChatUri || chatUri;
     if (!conn || status !== 'connected') {
-      setErrorMsg('Sin conexión: el prompt queda en cola PENDIENTE.');
+      setErrorMsg(tx('connQueueOfflineMsg'));
       return;
     }
     if (
       !targetChat ||
       (item.sessionUri !== null && item.sessionUri !== selectedSessionUriRef.current && !overrideChatUri)
     ) {
-      setErrorMsg('Abre la sesión correspondiente antes de enviar este prompt en cola.');
+      setErrorMsg(tx('connOpenSessionFirst'));
       return;
     }
     const transition = transitionToSending(queueRef.current, item.id);
@@ -758,7 +800,7 @@ export function App() {
 
     const timer = setTimeout(() => {
       updateQueue((prev) =>
-        markUnknown(prev, item.id, 'Sin ACK del host en 8 s. Revisa el chat antes de reenviar.')
+        markUnknown(prev, item.id, tr(langRef.current, 'connNoAck'))
       );
       ackTimersRef.current.delete(item.id);
     }, 8_000);
@@ -769,7 +811,7 @@ export function App() {
     } catch (err) {
       clearAckTimer(item.id);
       updateQueue((prev) =>
-        markUnknown(prev, item.id, err instanceof Error ? err.message : 'Fallo al enviar.')
+        markUnknown(prev, item.id, err instanceof Error ? err.message : tr(langRef.current, 'connSendFailed'))
       );
     }
   };
@@ -783,7 +825,7 @@ export function App() {
       if (!created) return;
       const queued = enqueuePrompt(queueRef.current, created.uri, text);
       if (queued.error || !queued.item) {
-        setErrorMsg(queued.error || 'Prompt inválido.');
+        setErrorMsg(localizeQueueError(langRef.current, queued.error) || tr(langRef.current, 'connInvalidPrompt'));
         return;
       }
       setDraft('');
@@ -796,7 +838,7 @@ export function App() {
 
     const result = enqueuePrompt(queueRef.current, selectedSessionUriRef.current || null, rawText);
     if (result.error || !result.item) {
-      setErrorMsg(result.error || 'Prompt inválido.');
+      setErrorMsg(localizeQueueError(langRef.current, result.error) || tr(langRef.current, 'connInvalidPrompt'));
       return;
     }
     setDraft('');
@@ -1003,7 +1045,7 @@ export function App() {
       conn.agents.find((a) => a.provider === 'vscode-chat') ??
       conn.agents.find((a) => a.provider === 'agente-vsc');
     if (!target) {
-      setErrorMsg('No hay proveedor de VS Code activo en el host.');
+      setErrorMsg(tr(langRef.current, 'connNoVscProvider'));
       return;
     }
     const existing = sessions.find((s) => s.provider === target.provider);
@@ -1027,7 +1069,7 @@ export function App() {
     }
     const queued = enqueuePrompt(queueRef.current, targetSessionUri, promptText);
     if (queued.error || !queued.item) {
-      setErrorMsg(queued.error || 'Prompt inválido.');
+      setErrorMsg(localizeQueueError(langRef.current, queued.error) || tr(langRef.current, 'connInvalidPrompt'));
       return;
     }
     updateQueue(() => queued.items);
@@ -1086,7 +1128,7 @@ export function App() {
 
   const handleOpenDiffFile = async (entry: DiffFileEntry) => {
     if (entry.blocked) {
-      setErrorMsg(`Diff bloqueado por seguridad: ${entry.path}`);
+      setErrorMsg(tx('filesDiffBlockedErr', { path: entry.path }));
       return;
     }
     const creds = activeCredsRef.current;
@@ -1105,7 +1147,7 @@ export function App() {
 
   const handleAskDiffAdjustment = (relPath: string) => {
     setOpenDiff(null);
-    setDraft(`Revisa los cambios en ${relPath} y dime si conviene ajustar algo o si está listo.`);
+    setDraft(tx('filesAskAdjustPrompt', { path: relPath }));
     setActiveTab('chat');
   };
 
@@ -1118,7 +1160,7 @@ export function App() {
     try {
       await requestCommandApproval(creds.url, creds.token, {
         command: cmd,
-        reason: proposeReason.trim() || 'Propuesto desde el móvil para aprobación manual',
+        reason: proposeReason.trim() || tx('agentsProposeDefaultReason'),
         source: 'mobile-proposal'
       });
       setProposeCmd('');
@@ -1162,7 +1204,7 @@ export function App() {
       const res = await addTaskComment(creds.url, creds.token, taskId, text, forwardComments);
       setCommentDrafts((prev) => ({ ...prev, [taskId]: '' }));
       if (forwardComments && !res.forwarded) {
-        setErrorMsg('Comentario guardado en el plan (el puente VS Code no respondió para reenviarlo).');
+        setErrorMsg(tr(langRef.current, 'commentNotForwarded'));
       }
       await refreshOverview();
     } catch (err) {
@@ -1176,7 +1218,7 @@ export function App() {
     if (!alertsEnabled) {
       const granted = await requestAlertPermissions();
       if (!granted) {
-        setErrorMsg('Permiso de notificaciones denegado. Actívalo en Ajustes de Android.');
+        setErrorMsg(tr(langRef.current, 'activityAlertsDenied'));
         return;
       }
       setAlertsEnabled(true);
@@ -1248,12 +1290,12 @@ export function App() {
   const currentAgent = agents.find((a) => a.provider === selectedProvider);
   const currentChipLabel =
     status !== 'connected'
-      ? 'Offline'
+      ? tx('chipOffline')
       : isDirectLlmProvider(selectedProvider)
-        ? `Solo móvil · ${selectedModelId || currentAgent?.displayName || 'FreeLLMAPI'}`
+        ? `${tx('chipDirectPrefix')} · ${selectedModelId || currentAgent?.displayName || 'FreeLLMAPI'}`
         : selectedProvider === 'vscode-chat'
           ? `VSC · ${selectedModelId || 'chat'}`
-          : providerShortLabel(selectedProvider, agents);
+          : providerShortLabel(selectedProvider, agents, lang);
   const terminalOutput = terminalState
     ? extractTerminalText(terminalState.content)
     : { text: '', truncated: false };
@@ -1264,24 +1306,42 @@ export function App() {
   const terminalRunning = terminalState?.lifecycle?.status === 'running';
   const vscSyncAgent = agents.find((a) => a.provider === 'vscode-chat');
   const vscBridgeOnline = Boolean(vscSyncAgent?.description.includes('conectado'));
-  const workspacePathLabel = extractTerminalCwd('', workspaceRootUri) || 'Sin carpeta';
+  const workspacePathLabel = extractTerminalCwd('', workspaceRootUri) || tx('activityNoFolder');
   const pendingApprovals = approvals.filter((a) => a.status === 'pending');
   const recentApprovals = approvals.filter((a) => a.status !== 'pending').slice(0, 6);
   const diffCount = diffFiles.length;
+  const starterPrompts = [tx('starterPrompt1'), tx('starterPrompt2'), tx('starterPrompt3')];
+  const approvalStatusLabel = (st: CommandApprovalItem['status']): string => {
+    if (st === 'running') return tx('approvalStatusRunning');
+    if (st === 'completed') return tx('approvalStatusCompleted');
+    if (st === 'failed') return tx('approvalStatusFailed');
+    if (st === 'rejected') return tx('approvalStatusRejected');
+    if (st === 'expired') return tx('approvalStatusExpired');
+    return tx('approvalStatusPending');
+  };
+  const queueStatusLabel = (st: QueueItem['status']): string => {
+    if (st === 'ENVIANDO') return tx('queueStatusSending');
+    if (st === 'ESTADO_DESCONOCIDO') return tx('queueStatusUnknown');
+    return tx('queueStatusPending');
+  };
 
   const statusText =
     status === 'connected'
-      ? connInfo || 'Conectado'
+      ? connInfo || tx('statusConnected')
       : status === 'connecting'
-        ? 'Conectando…'
+        ? tx('statusConnecting')
         : status === 'error'
-          ? 'Error'
-          : 'Conectar PC';
+          ? tx('statusError')
+          : tx('statusConnectPc');
 
   const renderConnectForm = () => (
     <div class="stack">
+      <div class="row-between">
+        <span class="muted" style={{ fontSize: '12.5px' }}>{tx('langLabel')}</span>
+        {renderLangToggle()}
+      </div>
       <label class="field">
-        URL del host (USB adb reverse)
+        {tx('connUrlLabel')}
         <input
           type="url"
           value={wsUrl}
@@ -1290,12 +1350,12 @@ export function App() {
         />
       </label>
       <label class="field">
-        Clave fija del PC (como AnyDesk)
+        {tx('connKeyLabel')}
         <input
           type="password"
           value={token}
           onInput={(e) => setToken((e.currentTarget as HTMLInputElement).value)}
-          placeholder="Pega tu clave fija"
+          placeholder={tx('connKeyPlaceholder')}
           autoComplete="off"
         />
       </label>
@@ -1310,7 +1370,7 @@ export function App() {
             if (!next) writeStorage(SAVED_TOKEN_KEY, '');
           }}
         />
-        <span>Recordar este dispositivo (auto-conectar al abrir)</span>
+        <span>{tx('connRemember')}</span>
       </label>
       <div class="row">
         <button
@@ -1319,17 +1379,17 @@ export function App() {
           disabled={status === 'connecting'}
           onClick={() => void handleConnect()}
         >
-          {status === 'connecting' ? 'Conectando…' : 'Conectar'}
+          {status === 'connecting' ? tx('statusConnecting') : tx('connConnect')}
         </button>
         {status === 'connected' && (
           <button class="btn danger" onClick={() => void disconnect('disconnected')}>
-            Desconectar
+            {tx('connDisconnect')}
           </button>
         )}
       </div>
       {readStorage(SAVED_TOKEN_KEY) && (
         <button class="btn danger" onClick={() => void handleForgetKey()}>
-          Olvidar clave guardada
+          {tx('connForgetKey')}
         </button>
       )}
     </div>
@@ -1340,7 +1400,7 @@ export function App() {
       <header class="topbar">
         <button
           class="icon-btn"
-          aria-label="Abrir conversaciones"
+          aria-label={tx('ariaOpenChats')}
           onClick={() => setDrawerOpen(true)}
         >
           <IconMenu />
@@ -1348,7 +1408,7 @@ export function App() {
 
         <button
           class="env-pill"
-          aria-label="Estado de conexión"
+          aria-label={tx('ariaConnStatus')}
           onClick={() => setConnSheetOpen(true)}
         >
           <span class={`status-dot ${status}`} />
@@ -1357,7 +1417,7 @@ export function App() {
 
         <button
           class="icon-btn"
-          aria-label="Nueva conversación"
+          aria-label={tx('ariaNewChat')}
           disabled={status !== 'connected'}
           onClick={() => void handleNewSession(selectedProvider, selectedModelId)}
         >
@@ -1368,7 +1428,7 @@ export function App() {
       {errorMsg && (
         <div class="banner-err">
           <span>{errorMsg}</span>
-          <button class="icon-btn" aria-label="Cerrar aviso" onClick={() => setErrorMsg('')}>
+          <button class="icon-btn" aria-label={tx('ariaCloseAlert')} onClick={() => setErrorMsg('')}>
             <IconClose size={15} />
           </button>
         </div>
@@ -1377,11 +1437,13 @@ export function App() {
       {status === 'connected' && activeTab !== 'agents' && pendingApprovals.length > 0 && (
         <button class="banner-action" onClick={() => setActiveTab('agents')}>
           <span>
-            ⚠️ {pendingApprovals.length}{' '}
-            {pendingApprovals.length === 1 ? 'comando esperando aprobación' : 'comandos esperando aprobación'}
+            ⚠️{' '}
+            {tx(pendingApprovals.length === 1 ? 'bannerPendingOne' : 'bannerPendingMany', {
+              n: pendingApprovals.length
+            })}
           </span>
           <strong class="mono" style={{ fontSize: '11.5px' }}>
-            Revisar →
+            {tx('bannerReview')}
           </strong>
         </button>
       )}
@@ -1392,8 +1454,9 @@ export function App() {
             <div class="empty-center">
               <h1 class="empty-title">VSC Mobile</h1>
               <p class="empty-sub">
-                Conecta tu teléfono con tu PC por USB (<code class="mono">adb reverse</code>) con
-                tu clave fija. Una vez guardada, entrará directo al abrir la app.
+                {tx('connEmptySubPrefix')}
+                <code class="mono">adb reverse</code>
+                {tx('connEmptySubSuffix')}
               </p>
               <div class="card">{renderConnectForm()}</div>
             </div>
@@ -1401,21 +1464,21 @@ export function App() {
             <div class="empty-center">
               <h1 class="empty-title">
                 {isDirectLlmProvider(selectedProvider)
-                  ? 'Solo móvil (sin VS Code)'
+                  ? tx('chatEmptyDirectTitle')
                   : selectedProvider === 'vscode-chat'
-                    ? 'Chat sincronizado con VS Code'
-                    : 'Cola de tareas para VS Code'}
+                    ? tx('chatEmptyVscTitle')
+                    : tx('chatEmptyQueueTitle')}
               </h1>
               <p class="empty-sub">
-                Activo: <span class="mono">{currentChipLabel}</span>.{' '}
+                {tx('chatActiveLabel')}: <span class="mono">{currentChipLabel}</span>.{' '}
                 {isDirectLlmProvider(selectedProvider)
-                  ? 'Responde FreeLLMAPI solo en el teléfono. Cambia a VS Code abajo para compartir el mismo chat.'
+                  ? tx('chatEmptyDirectDesc')
                   : selectedProvider === 'vscode-chat'
-                    ? 'Todos los mensajes siguen en la misma conversación de VS Code y el modelo se sincroniza en ambos lados.'
-                    : 'Envía tareas a la cola global de VS Code (hermes.agente-vsc) y devuelve el resultado.'}
+                    ? tx('chatEmptyVscDesc')
+                    : tx('chatEmptyQueueDesc')}
               </p>
               <div class="chip-list">
-                {STARTER_PROMPTS.map((prompt) => (
+                {starterPrompts.map((prompt) => (
                   <button
                     key={prompt}
                     class="prompt-chip"
@@ -1432,10 +1495,10 @@ export function App() {
                 const sync = extractSyncMeta(turn.responseParts as readonly { _meta?: Record<string, unknown> }[]);
                 const badgeLabel = sync.syncedVsCode
                   ? sync.origin === 'pc'
-                    ? 'Desde VS Code (PC)'
-                    : 'En ambos · VS Code'
+                    ? tx('badgeFromPc')
+                    : tx('badgeSynced')
                   : sync.origin === 'direct'
-                    ? 'Solo móvil'
+                    ? tx('badgeDirect')
                     : '';
                 return (
                   <div key={turn.id} class="turn-group">
@@ -1449,7 +1512,7 @@ export function App() {
                           </span>
                         )}
                         {turn.state === 'cancelled' && (
-                          <span style={{ color: 'var(--warn)' }}>· Cancelado</span>
+                          <span style={{ color: 'var(--warn)' }}>{tx('turnCancelled')}</span>
                         )}
                       </div>
                       <RichText text={extractTurnText(turn.responseParts)} />
@@ -1461,7 +1524,7 @@ export function App() {
                               class="turn-action-btn"
                               onClick={() => void handleForwardToVsc(turn.message.text)}
                             >
-                              Enviar a VS Code
+                              {tx('turnSendToVsc')}
                             </button>
                           </div>
                         )}
@@ -1475,12 +1538,14 @@ export function App() {
                   <div class="agent-turn">
                     <div class="streaming-bar">
                       <span class="status-dot connecting" />
-                      <span>{activeTurn.message.model?.id || currentChipLabel} · respondiendo</span>
+                      <span>
+                        {activeTurn.message.model?.id || currentChipLabel} · {tx('turnResponding')}
+                      </span>
                     </div>
                     <RichText
                       text={
                         extractTurnText(activeTurn.responseParts) === '—'
-                          ? 'Iniciando…'
+                          ? tx('turnStarting')
                           : extractTurnText(activeTurn.responseParts)
                       }
                     />
@@ -1496,7 +1561,7 @@ export function App() {
       {activeTab === 'files' && (
         <main class="pane stack">
           <div class="row-between">
-            <div class="seg-row" role="tablist" aria-label="Vista de archivos">
+            <div class="seg-row" role="tablist" aria-label={tx('ariaFilesView')}>
               <button
                 class={`seg-btn ${filesMode === 'diffs' ? 'active' : ''}`}
                 onClick={() => {
@@ -1504,7 +1569,7 @@ export function App() {
                   setOpenFile(null);
                 }}
               >
-                Cambios ({diffCount})
+                {tx('filesTabDiffs', { n: diffCount })}
               </button>
               <button
                 class={`seg-btn ${filesMode === 'browse' ? 'active' : ''}`}
@@ -1513,13 +1578,13 @@ export function App() {
                   setOpenDiff(null);
                 }}
               >
-                Explorar
+                {tx('filesTabBrowse')}
               </button>
             </div>
             {status === 'connected' && (
               <button
                 class="btn"
-                aria-label="Refrescar"
+                aria-label={tx('ariaRefresh')}
                 style={{ height: '32px', padding: '0 10px' }}
                 onClick={() => {
                   if (filesMode === 'diffs') void refreshOverview();
@@ -1533,7 +1598,7 @@ export function App() {
 
           {status !== 'connected' ? (
             <div class="card">
-              <p class="muted">Conéctate a tu PC para revisar cambios (diffs) y explorar el repositorio.</p>
+              <p class="muted">{tx('filesConnectHint')}</p>
             </div>
           ) : filesMode === 'diffs' ? (
             openDiff ? (
@@ -1541,17 +1606,17 @@ export function App() {
                 <div class="row-between">
                   <button class="btn" onClick={() => setOpenDiff(null)}>
                     <IconChevronLeft size={16} />
-                    <span>Volver</span>
+                    <span>{tx('filesBack')}</span>
                   </button>
                   <button class="btn primary" onClick={() => handleAskDiffAdjustment(openDiff.path)}>
-                    Pedir ajuste
+                    {tx('filesAskAdjust')}
                   </button>
                 </div>
                 <span class="mono muted" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
                   {openDiff.path}
                 </span>
                 {openDiff.truncated && (
-                  <div class="banner-warn">Diff truncado a 64 KB para ahorrar memoria móvil.</div>
+                  <div class="banner-warn">{tx('filesDiffTruncated')}</div>
                 )}
                 <div class="diff-box">
                   {openDiff.diff.split(/\r?\n/).map((line, i) => {
@@ -1578,7 +1643,7 @@ export function App() {
               </div>
             ) : diffFiles.length === 0 ? (
               <div class="card">
-                <p class="muted">Sin cambios pendientes en Git. El árbol de trabajo está limpio.</p>
+                <p class="muted">{tx('filesCleanGit')}</p>
               </div>
             ) : (
               <div class="stack" style={{ gap: '6px' }}>
@@ -1599,12 +1664,16 @@ export function App() {
                       </span>
                     </span>
                     {entry.blocked ? (
-                      <span class="risk-pill high">BLOQ</span>
+                      <span class="risk-pill high">{tx('filesBlockedTag')}</span>
                     ) : (
                       <span class="row" style={{ gap: '5px', flexShrink: 0 }}>
                         {entry.additions > 0 && <span class="diff-stat-add">+{entry.additions}</span>}
                         {entry.deletions > 0 && <span class="diff-stat-del">-{entry.deletions}</span>}
-                        {entry.untracked && <span class="mono muted" style={{ fontSize: '10.5px' }}>nuevo</span>}
+                        {entry.untracked && (
+                          <span class="mono muted" style={{ fontSize: '10.5px' }}>
+                            {tx('filesUntrackedTag')}
+                          </span>
+                        )}
                       </span>
                     )}
                   </button>
@@ -1613,14 +1682,12 @@ export function App() {
             )
           ) : !workspaceRootUri ? (
             <div class="card">
-              <p class="muted">
-                Abre o crea una conversación para enlazar el directorio de trabajo.
-              </p>
+              <p class="muted">{tx('filesOpenSessionHint')}</p>
               <button
                 class="btn primary"
                 onClick={() => void handleNewSession(selectedProvider, selectedModelId)}
               >
-                Abrir conversación
+                {tx('filesOpenSessionBtn')}
               </button>
             </div>
           ) : openFile ? (
@@ -1628,12 +1695,12 @@ export function App() {
               <div class="row-between">
                 <button class="btn" onClick={() => setOpenFile(null)}>
                   <IconChevronLeft size={16} />
-                  <span>Volver</span>
+                  <span>{tx('filesBack')}</span>
                 </button>
                 <span class="mono muted">{openFile.name}</span>
               </div>
               {openFile.truncated && (
-                <div class="banner-warn">Vista truncada a 64 KB para ahorrar memoria móvil.</div>
+                <div class="banner-warn">{tx('filesViewTruncated')}</div>
               )}
               <pre class="code-view">{openFile.text}</pre>
             </div>
@@ -1652,14 +1719,14 @@ export function App() {
                       if (parent) void loadDirectory(parent);
                     }}
                   >
-                    Subir
+                    {tx('filesUp')}
                   </button>
                 )}
               </div>
               {filesLoading ? (
-                <p class="muted">Cargando…</p>
+                <p class="muted">{tx('filesLoading')}</p>
               ) : entries.length === 0 ? (
-                <p class="muted">Carpeta vacía.</p>
+                <p class="muted">{tx('filesEmptyDir')}</p>
               ) : (
                 <div class="stack" style={{ gap: '4px' }}>
                   {entries.map((entry) => (
@@ -1690,13 +1757,13 @@ export function App() {
           <div class="row-between">
             <div class="row" style={{ gap: '6px', minWidth: 0 }}>
               <p class="section-label" style={{ whiteSpace: 'nowrap' }}>
-                {isLinkedVscTerm ? 'TERMINAL VSC' : 'TERMINAL LOCAL'}
+                {isLinkedVscTerm ? tx('termVscTitle') : tx('termLocalTitle')}
               </p>
-              {isLinkedVscTerm && <span class="sync-badge synced">Enlazada</span>}
+              {isLinkedVscTerm && <span class="sync-badge synced">{tx('termLinkedBadge')}</span>}
               {terminalState && (
                 <span
                   class={`status-dot ${terminalRunning ? 'connected' : 'disconnected'}`}
-                  title={terminalRunning ? 'Ejecutando' : 'Cerrada'}
+                  title={terminalRunning ? tx('termRunning') : tx('termClosed')}
                 />
               )}
             </div>
@@ -1716,11 +1783,11 @@ export function App() {
                   disabled={!terminalUri}
                   onClick={handleTerminalClear}
                 >
-                  Limpiar
+                  {tx('termClear')}
                 </button>
                 <button
                   class="btn"
-                  aria-label="Reconectar o reiniciar terminal"
+                  aria-label={tx('ariaReconnectTerminal')}
                   style={{ height: '30px', padding: '0 8px' }}
                   disabled={terminalBusy}
                   onClick={() => void openOrCreateTerminal(!isLinkedVscTerm, terminalMode)}
@@ -1733,21 +1800,21 @@ export function App() {
 
           {status !== 'connected' ? (
             <div class="card">
-              <p class="muted">Conéctate a tu PC para abrir una terminal real (enlazada con VS Code o PowerShell local).</p>
+              <p class="muted">{tx('termConnectHint')}</p>
             </div>
           ) : (
             <>
               <div class="row-between" style={{ gap: '8px' }}>
                 <div class="stack" style={{ gap: '2px', minWidth: 0, flex: 1 }}>
-                  <span class="term-cwd" title={terminalCwd || 'Carpeta actual'}>
-                    {terminalCwd || 'Resolviendo carpeta…'}
+                  <span class="term-cwd" title={terminalCwd || tx('termCwdTitle')}>
+                    {terminalCwd || tx('termResolvingCwd')}
                   </span>
                   <span class="mono muted" style={{ fontSize: '11px' }}>
                     {terminalBusy
-                      ? 'Conectando terminal…'
+                      ? tx('termConnecting')
                       : terminalState
-                        ? `${terminalState.title || 'PowerShell'} · ${terminalRunning ? 'activa' : `salió (${terminalState.lifecycle.status === 'exited' ? (terminalState.lifecycle.exitCode ?? 0) : ''})`}`
-                        : 'Sin terminal activa'}
+                        ? `${terminalState.title || 'PowerShell'} · ${terminalRunning ? tx('termActive') : tx('termExited', { code: terminalState.lifecycle.status === 'exited' ? (terminalState.lifecycle.exitCode ?? 0) : '' })}`
+                        : tx('termNone')}
                   </span>
                 </div>
                 {vscSyncAgent && (
@@ -1759,18 +1826,16 @@ export function App() {
                       void openOrCreateTerminal(true, isLinkedVscTerm ? 'local' : 'vscode')
                     }
                   >
-                    {isLinkedVscTerm ? 'Usar Local' : 'Enlazar VSC'}
+                    {isLinkedVscTerm ? tx('termUseLocal') : tx('termLinkVsc')}
                   </button>
                 )}
               </div>
               {terminalOutput.truncated && (
-                <div class="banner-warn">Mostrando los últimos 60 KB de salida.</div>
+                <div class="banner-warn">{tx('termTruncated')}</div>
               )}
               <pre ref={termEndRef} class="term-screen">
                 {terminalOutput.text ||
-                  (terminalBusy
-                    ? 'Iniciando terminal…'
-                    : 'Terminal lista. Escribe un comando abajo (ej. pwd, dir, git status).')}
+                  (terminalBusy ? tx('termStarting') : tx('termReadyHint'))}
               </pre>
               <div class="term-quick-row">
                 {(termHistory.length > 0 ? termHistory : QUICK_TERM_COMMANDS).map((cmd) => (
@@ -1800,13 +1865,13 @@ export function App() {
                   autoCorrect="off"
                   spellcheck={false}
                   disabled={!terminalUri || !terminalRunning}
-                  placeholder={terminalRunning ? 'Comando PowerShell…' : 'Reinicia la terminal para escribir'}
+                  placeholder={terminalRunning ? tx('termCmdPlaceholder') : tx('termCmdDisabled')}
                   onInput={(e) => setTerminalInput((e.currentTarget as HTMLInputElement).value)}
                 />
                 <button
                   type="submit"
                   class="send-circle"
-                  aria-label="Ejecutar comando"
+                  aria-label={tx('ariaRunCommand')}
                   disabled={!terminalUri || !terminalRunning || !terminalInput.trim()}
                 >
                   <IconArrowUp size={18} />
@@ -1820,11 +1885,11 @@ export function App() {
       {activeTab === 'agents' && (
         <main class="pane stack">
           <div class="row-between">
-            <p class="section-label">APROBACIONES ({pendingApprovals.length})</p>
+            <p class="section-label">{tx('agentsApprovalsSection', { n: pendingApprovals.length })}</p>
             {status === 'connected' && (
               <button
                 class="btn"
-                aria-label="Refrescar agentes"
+                aria-label={tx('ariaRefreshAgents')}
                 style={{ height: '30px', padding: '0 10px' }}
                 onClick={() => void refreshOverview()}
               >
@@ -1835,32 +1900,28 @@ export function App() {
 
           {status !== 'connected' ? (
             <div class="card">
-              <p class="muted">
-                Conéctate a tu PC para aprobar comandos, comentar planes y seguir el avance en vivo.
-              </p>
+              <p class="muted">{tx('agentsConnectHint')}</p>
               <button class="btn primary" onClick={() => setConnSheetOpen(true)}>
-                Configurar conexión
+                {tx('agentsConfigureConn')}
               </button>
             </div>
           ) : (
             <>
               {pendingApprovals.length === 0 ? (
                 <div class="card">
-                  <p class="muted">
-                    El agente propone, tú apruebas. No hay comandos pendientes ahora.
-                  </p>
+                  <p class="muted">{tx('agentsNoApprovals')}</p>
                 </div>
               ) : (
                 pendingApprovals.map((item) => (
                   <div key={item.id} class="card" style={{ borderColor: 'rgba(229, 160, 75, 0.45)' }}>
                     <div class="row-between">
-                      <strong style={{ fontSize: '13.5px' }}>Quiere ejecutar</strong>
+                      <strong style={{ fontSize: '13.5px' }}>{tx('agentsWantsToRun')}</strong>
                       <span class={`risk-pill ${item.riskLevel}`}>
                         {item.riskLevel === 'high'
-                          ? 'RIESGO ALTO'
+                          ? tx('riskHigh')
                           : item.riskLevel === 'medium'
-                            ? 'RIESGO MEDIO'
-                            : 'RIESGO BAJO'}
+                            ? tx('riskMedium')
+                            : tx('riskLow')}
                       </span>
                     </div>
                     <pre class="approval-cmd">{item.command}</pre>
@@ -1872,7 +1933,7 @@ export function App() {
                       <input
                         type="text"
                         value={approvalNote[item.id] || ''}
-                        placeholder="Nota opcional (ej. primero las pruebas)…"
+                        placeholder={tx('agentsNotePlaceholder')}
                         onInput={(e) =>
                           setApprovalNote((prev) => ({
                             ...prev,
@@ -1888,7 +1949,7 @@ export function App() {
                         disabled={rcBusy}
                         onClick={() => void handleDecideApproval(item.id, true)}
                       >
-                        ✓ Aprobar
+                        {tx('agentsApprove')}
                       </button>
                       <button
                         class="btn danger"
@@ -1896,7 +1957,7 @@ export function App() {
                         disabled={rcBusy}
                         onClick={() => void handleDecideApproval(item.id, false)}
                       >
-                        Rechazar
+                        {tx('agentsReject')}
                       </button>
                     </div>
                   </div>
@@ -1904,12 +1965,12 @@ export function App() {
               )}
 
               <div class="card">
-                <span class="section-label">PROPONER COMANDO CON APROBACIÓN</span>
+                <span class="section-label">{tx('agentsProposeSection')}</span>
                 <label class="field">
                   <input
                     type="text"
                     value={proposeCmd}
-                    placeholder="ej. git status  o  npm run typecheck"
+                    placeholder={tx('agentsProposeCmdPlaceholder')}
                     autoCapitalize="none"
                     autoCorrect="off"
                     onInput={(e) => setProposeCmd((e.currentTarget as HTMLInputElement).value)}
@@ -1920,7 +1981,7 @@ export function App() {
                     class="term-input"
                     type="text"
                     value={proposeReason}
-                    placeholder="Motivo (opcional)"
+                    placeholder={tx('agentsProposeReasonPlaceholder')}
                     onInput={(e) => setProposeReason((e.currentTarget as HTMLInputElement).value)}
                   />
                   <button
@@ -1928,19 +1989,19 @@ export function App() {
                     disabled={rcBusy || !proposeCmd.trim()}
                     onClick={() => void handleProposeCommand()}
                   >
-                    Proponer
+                    {tx('agentsProposeBtn')}
                   </button>
                 </div>
               </div>
 
               {recentApprovals.length > 0 && (
                 <>
-                  <p class="section-label">HISTORIAL DE APROBACIONES</p>
+                  <p class="section-label">{tx('agentsHistorySection')}</p>
                   {recentApprovals.map((item) => (
                     <div key={item.id} class="card" style={{ gap: '6px' }}>
                       <div class="row-between">
                         <span class="mono muted" style={{ fontSize: '11px' }}>
-                          {item.status.toUpperCase()}
+                          {approvalStatusLabel(item.status)}
                           {item.exitCode !== null ? ` · exit ${item.exitCode}` : ''}
                         </span>
                         <span class={`risk-pill ${item.riskLevel}`}>{item.riskLevel}</span>
@@ -1948,7 +2009,12 @@ export function App() {
                       <pre class="approval-cmd" style={{ fontSize: '11.5px', padding: '7px 10px' }}>
                         {item.command}
                       </pre>
-                      {item.comment && <p class="muted">Nota: {item.comment}</p>}
+                      {item.comment && (
+                        <p class="muted">
+                          {tx('agentsNotePrefix')}
+                          {item.comment}
+                        </p>
+                      )}
                       {item.output && (
                         <pre class="code-view" style={{ maxHeight: '140px', overflow: 'auto', fontSize: '11px' }}>
                           {item.output}
@@ -1959,25 +2025,23 @@ export function App() {
                 </>
               )}
 
-              <p class="section-label">AVANCE EN VIVO Y PLANES ({tasks.length})</p>
+              <p class="section-label">{tx('agentsPlansSection', { n: tasks.length })}</p>
               {tasks.length === 0 ? (
                 <div class="card">
-                  <p class="muted">
-                    Aquí verás en vivo cada tarea, barra de progreso y plan de pasos para comentar.
-                  </p>
+                  <p class="muted">{tx('agentsNoTasks')}</p>
                 </div>
               ) : (
                 tasks.map((task) => {
                   const statusLabel =
                     task.status === 'working'
-                      ? 'EN VIVO'
+                      ? tx('taskWorking')
                       : task.status === 'waiting_approval'
-                        ? 'ESPERANDO APROBACIÓN'
+                        ? tx('taskWaitingApproval')
                         : task.status === 'waiting_input'
-                          ? 'REVISAR PLAN'
+                          ? tx('taskWaitingInput')
                           : task.status === 'done'
-                            ? 'TERMINADO'
-                            : 'ERROR';
+                            ? tx('taskDone')
+                            : tx('taskError');
                   const barClass =
                     task.status === 'done'
                       ? 'done'
@@ -2024,7 +2088,7 @@ export function App() {
                           {task.comments.map((c) => (
                             <div key={c.id} class="comment-bubble">
                               <strong style={{ color: 'var(--text)' }}>
-                                {c.author === 'mobile' ? 'Yo: ' : 'PC: '}
+                                {c.author === 'mobile' ? tx('commentAuthorMobile') : tx('commentAuthorHost')}
                               </strong>
                               {c.text}
                             </div>
@@ -2037,7 +2101,7 @@ export function App() {
                           type="text"
                           style={{ height: '34px', fontSize: '12.5px' }}
                           value={commentDrafts[task.id] || ''}
-                          placeholder='Comentar plan (ej. "primero las pruebas")'
+                          placeholder={tx('commentPlaceholder')}
                           onInput={(e) =>
                             setCommentDrafts((prev) => ({
                               ...prev,
@@ -2051,7 +2115,7 @@ export function App() {
                           disabled={rcBusy || !(commentDrafts[task.id] || '').trim()}
                           onClick={() => void handleCommentTask(task.id)}
                         >
-                          Enviar
+                          {tx('commentSend')}
                         </button>
                       </div>
                       <label class="check-row" style={{ fontSize: '11.5px' }}>
@@ -2062,26 +2126,27 @@ export function App() {
                             setForwardComments((e.currentTarget as HTMLInputElement).checked)
                           }
                         />
-                        <span>Enviar comentario también al chat de VS Code</span>
+                        <span>{tx('commentForwardCheck')}</span>
                       </label>
                     </div>
                   );
                 })
               )}
 
-              <p class="section-label">AGENTES CONECTADOS ({agents.length})</p>
+              <p class="section-label">{tx('agentsConnectedSection', { n: agents.length })}</p>
               {agents.map((agent) => (
                 <div key={agent.provider} class="card">
                   <div class="row-between">
                     <strong>{agent.displayName}</strong>
                     <span class="mono muted" style={{ fontSize: '11px' }}>
-                      {providerBadge(agent.provider)}
+                      {providerBadge(agent.provider, lang)}
                     </span>
                   </div>
                   {agent.description && <p class="muted">{agent.description}</p>}
                   <div class="row-between">
                     <span class="mono muted" style={{ fontSize: '11.5px' }}>
-                      {agent.models.length} {agent.models.length === 1 ? 'modelo' : 'modelos'}
+                      {agent.models.length}{' '}
+                      {agent.models.length === 1 ? tx('modelCountOne') : tx('modelCountMany')}
                     </span>
                     <button
                       class="btn primary"
@@ -2092,7 +2157,7 @@ export function App() {
                         void handleNewSession(agent.provider, defaultModel);
                       }}
                     >
-                      Iniciar chat
+                      {tx('agentsStartChat')}
                     </button>
                   </div>
                 </div>
@@ -2104,7 +2169,7 @@ export function App() {
 
       {activeTab === 'activity' && (
         <main class="pane stack">
-          <p class="section-label">ESTADO DEL EQUIPO</p>
+          <p class="section-label">{tx('activityPcSection')}</p>
           <div class="card">
             <div class="row-between">
               <div class="row">
@@ -2113,12 +2178,12 @@ export function App() {
               </div>
               <button class="btn" onClick={() => setConnSheetOpen(true)}>
                 <IconPlug size={15} />
-                <span>Ajustar</span>
+                <span>{tx('activityAdjust')}</span>
               </button>
             </div>
             <div class="stack" style={{ gap: '6px', fontSize: '13px' }}>
               <div class="row-between">
-                <span class="muted">Carpeta activa</span>
+                <span class="muted">{tx('activityFolder')}</span>
                 <span
                   class="mono"
                   style={{ maxWidth: '62%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
@@ -2127,17 +2192,17 @@ export function App() {
                 </span>
               </div>
               <div class="row-between">
-                <span class="muted">Puente VS Code</span>
+                <span class="muted">{tx('activityBridge')}</span>
                 <span style={{ color: vscBridgeOnline ? 'var(--ok)' : 'var(--warn)', fontSize: '12px' }}>
                   {status !== 'connected'
-                    ? 'Sin conexión'
+                    ? tx('activityOffline')
                     : vscBridgeOnline
-                      ? 'En vivo (2 vías)'
-                      : 'Recarga VS Code'}
+                      ? tx('activityBridgeLive')
+                      : tx('activityBridgeReload')}
                 </span>
               </div>
               <div class="row-between">
-                <span class="muted">Modelo actual</span>
+                <span class="muted">{tx('activityCurrentModel')}</span>
                 <span
                   class="mono"
                   style={{ maxWidth: '62%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
@@ -2145,12 +2210,16 @@ export function App() {
                   {selectedModelId || '—'}
                 </span>
               </div>
+              <div class="row-between">
+                <span class="muted">{tx('langLabel')}</span>
+                {renderLangToggle()}
+              </div>
             </div>
           </div>
 
           {agents.length > 0 && (
             <>
-              <p class="section-label">MODOS DE CONEXIÓN</p>
+              <p class="section-label">{tx('activityModesSection')}</p>
               <div class="card" style={{ gap: '6px' }}>
                 {agents.map((a) => (
                   <div key={a.provider} class="list-row" style={{ cursor: 'default', padding: '6px 8px' }}>
@@ -2168,7 +2237,7 @@ export function App() {
             </>
           )}
 
-          <p class="section-label">ALERTAS (SOLO CUANDO IMPORTA)</p>
+          <p class="section-label">{tx('activityAlertsSection')}</p>
           <div class="card">
             <label class="check-row">
               <input
@@ -2176,7 +2245,7 @@ export function App() {
                 checked={alertsEnabled}
                 onChange={() => void handleToggleAlerts()}
               />
-              <span>Avisar cuando una tarea termina o necesita mi ayuda</span>
+              <span>{tx('activityAlertsToggle')}</span>
             </label>
             <div class="row">
               <button
@@ -2185,7 +2254,7 @@ export function App() {
                 disabled={status !== 'connected' || rcBusy}
                 onClick={() => void handleTestAlert('done')}
               >
-                Probar: Terminada
+                {tx('activityTestDone')}
               </button>
               <button
                 class="btn"
@@ -2193,13 +2262,16 @@ export function App() {
                 disabled={status !== 'connected' || rcBusy}
                 onClick={() => void handleTestAlert('needs_help')}
               >
-                Probar: Ayuda
+                {tx('activityTestHelp')}
               </button>
             </div>
             <div class="stack" style={{ gap: '6px' }}>
               <span class="muted" style={{ fontSize: '12px' }}>
-                Push opcional con pantalla apagada vía <span class="mono">ntfy</span> ($0, sin Firebase):{' '}
-                {alertConfig.ntfyConfigured ? `activo (${alertConfig.ntfyHost})` : 'desactivado'}.
+                {tx('activityNtfyHint')}
+                {alertConfig.ntfyConfigured
+                  ? tx('activityNtfyActive', { host: alertConfig.ntfyHost })
+                  : tx('activityNtfyOff')}
+                .
               </span>
               <div class="row">
                 <input
@@ -2207,7 +2279,7 @@ export function App() {
                   type="url"
                   style={{ height: '34px', fontSize: '12px' }}
                   value={ntfyInput}
-                  placeholder="https://ntfy.sh/tu-topic-privado"
+                  placeholder={tx('activityNtfyPlaceholder')}
                   onInput={(e) => setNtfyInput((e.currentTarget as HTMLInputElement).value)}
                 />
                 <button
@@ -2216,7 +2288,7 @@ export function App() {
                   disabled={status !== 'connected' || rcBusy}
                   onClick={() => void handleSaveNtfy()}
                 >
-                  {ntfyInput.trim() ? 'Guardar' : 'Limpiar'}
+                  {ntfyInput.trim() ? tx('activitySave') : tx('activityClear')}
                 </button>
               </div>
             </div>
@@ -2232,13 +2304,10 @@ export function App() {
             )}
           </div>
 
-          <p class="section-label">COLA SIN CONEXIÓN ({queue.length})</p>
+          <p class="section-label">{tx('activityQueueSection', { n: queue.length })}</p>
           {queue.length === 0 ? (
             <div class="card">
-              <p class="muted">
-                Aquí solo aparecen los mensajes que escribas cuando se corte la conexión con tu PC,
-                para que los envíes manualmente al reconectar sin perderlos ni duplicarlos.
-              </p>
+              <p class="muted">{tx('activityQueueEmpty')}</p>
             </div>
           ) : (
             queue.map((item) => (
@@ -2250,14 +2319,14 @@ export function App() {
                       color: item.status === 'ESTADO_DESCONOCIDO' ? 'var(--warn)' : 'var(--text-2)'
                     }}
                   >
-                    {item.status}
+                    {queueStatusLabel(item.status)}
                   </span>
                   <span class="mono muted">
-                    {item.sessionUri ? 'Sesión vinculada' : 'Cualquier sesión'}
+                    {item.sessionUri ? tx('queueSessionLinked') : tx('queueSessionAny')}
                   </span>
                 </div>
                 <div style={{ fontSize: '14px', lineHeight: 1.4 }}>{item.text}</div>
-                {item.error && <div class="banner-warn">{item.error}</div>}
+                {item.error && <div class="banner-warn">{localizeQueueError(lang, item.error)}</div>}
                 <div class="row">
                   {item.status === 'PENDIENTE' && (
                     <button
@@ -2273,7 +2342,7 @@ export function App() {
                         dispatchQueueItem(item, undefined, selectedModelId);
                       }}
                     >
-                      Enviar ahora
+                      {tx('queueSendNow')}
                     </button>
                   )}
                   {item.status === 'ESTADO_DESCONOCIDO' && (
@@ -2281,11 +2350,11 @@ export function App() {
                       class="btn"
                       onClick={() =>
                         updateQueue((prev) =>
-                          markPending(prev, item.id, 'Revisado. Listo para reenviar.')
+                          markPending(prev, item.id, tr(langRef.current, 'queueReviewedReady'))
                         )
                       }
                     >
-                      Marcar pendiente
+                      {tx('queueMarkPending')}
                     </button>
                   )}
                   <button
@@ -2295,7 +2364,7 @@ export function App() {
                       updateQueue((prev) => removeQueueItem(prev, item.id));
                     }}
                   >
-                    Descartar
+                    {tx('queueDiscard')}
                   </button>
                 </div>
               </div>
@@ -2313,15 +2382,15 @@ export function App() {
               onInput={(e) => setDraft((e.currentTarget as HTMLTextAreaElement).value)}
               placeholder={
                 status === 'connected'
-                  ? `Mensaje para ${currentChipLabel}…`
-                  : 'Sin conexión: se guardará en cola PENDIENTE…'
+                  ? tx('composerConnectedPlaceholder', { label: currentChipLabel })
+                  : tx('composerOfflinePlaceholder')
               }
             />
             <div class="composer-foot">
               <div class="composer-left">
                 <button
                   class="provider-select"
-                  aria-label="Elegir modelo o agente"
+                  aria-label={tx('ariaPickModel')}
                   disabled={agents.length === 0}
                   onClick={() => setModelSheetOpen(true)}
                 >
@@ -2330,19 +2399,19 @@ export function App() {
                 </button>
                 {queue.length > 0 && (
                   <button class="queue-pill" onClick={() => setActiveTab('activity')}>
-                    Cola {queue.length}
+                    {tx('composerQueuePill', { n: queue.length })}
                   </button>
                 )}
               </div>
 
               {activeTurn ? (
-                <button class="send-circle stop" aria-label="Cancelar tarea" onClick={handleCancel}>
+                <button class="send-circle stop" aria-label={tx('ariaCancelTask')} onClick={handleCancel}>
                   <IconStop />
                 </button>
               ) : (
                 <button
                   class="send-circle"
-                  aria-label={status === 'connected' ? 'Enviar prompt' : 'Guardar en cola'}
+                  aria-label={status === 'connected' ? tx('ariaSendPrompt') : tx('ariaSaveQueue')}
                   disabled={!draft.trim()}
                   onClick={() => void sendPromptText(draft)}
                 >
@@ -2354,34 +2423,34 @@ export function App() {
         </div>
       )}
 
-      <nav class="tabbar" aria-label="Navegación principal">
+      <nav class="tabbar" aria-label={tx('ariaMainNav')}>
         <button
           class={`tab-btn ${activeTab === 'chat' ? 'active' : ''}`}
           onClick={() => setActiveTab('chat')}
         >
           <IconChat size={19} />
-          <span>Chat</span>
+          <span>{tx('tabChat')}</span>
         </button>
         <button
           class={`tab-btn ${activeTab === 'files' ? 'active' : ''}`}
           onClick={() => setActiveTab('files')}
         >
           <IconFolder size={19} />
-          <span>Archivos</span>
+          <span>{tx('tabFiles')}</span>
         </button>
         <button
           class={`tab-btn ${activeTab === 'terminal' ? 'active' : ''}`}
           onClick={() => setActiveTab('terminal')}
         >
           <IconTerminal size={19} />
-          <span>Terminal</span>
+          <span>{tx('tabTerminal')}</span>
         </button>
         <button
           class={`tab-btn ${activeTab === 'activity' ? 'active' : ''}`}
           onClick={() => setActiveTab('activity')}
         >
           <IconActivity size={19} />
-          <span>Actividad</span>
+          <span>{tx('tabActivity')}</span>
           {queue.length > 0 && <span class="tab-badge">{queue.length}</span>}
         </button>
         <button
@@ -2389,7 +2458,7 @@ export function App() {
           onClick={() => setActiveTab('agents')}
         >
           <IconAgent size={19} />
-          <span>Agentes</span>
+          <span>{tx('tabAgents')}</span>
           {pendingApprovals.length > 0 && (
             <span class="tab-badge">{pendingApprovals.length}</span>
           )}
@@ -2400,8 +2469,8 @@ export function App() {
         <div class="backdrop" onClick={() => setDrawerOpen(false)}>
           <aside class="drawer" onClick={(e) => e.stopPropagation()}>
             <div class="row-between">
-              <strong>Conversaciones</strong>
-              <button class="icon-btn" aria-label="Cerrar menú" onClick={() => setDrawerOpen(false)}>
+              <strong>{tx('drawerTitle')}</strong>
+              <button class="icon-btn" aria-label={tx('ariaCloseMenu')} onClick={() => setDrawerOpen(false)}>
                 <IconClose />
               </button>
             </div>
@@ -2411,14 +2480,12 @@ export function App() {
               onClick={() => void handleNewSession(selectedProvider, selectedModelId)}
             >
               <IconPlus size={16} />
-              <span>Nueva conversación</span>
+              <span>{tx('newConversationTitle')}</span>
             </button>
             <div class="drawer-list">
               {sessions.length === 0 ? (
                 <p class="muted" style={{ padding: '8px' }}>
-                  {status === 'connected'
-                    ? 'Aún no hay conversaciones.'
-                    : 'Conéctate a tu PC primero.'}
+                  {status === 'connected' ? tx('drawerEmptyConnected') : tx('drawerEmptyOffline')}
                 </p>
               ) : (
                 sessions.map((s) => (
@@ -2432,14 +2499,18 @@ export function App() {
                   >
                     <span class="list-row-main">
                       <IconChat size={15} />
-                      <span class="list-row-label">{s.title || 'Conversación'}</span>
+                      <span class="list-row-label">{s.title || tx('conversationFallback')}</span>
                     </span>
                     <span class="mono muted" style={{ fontSize: '10.5px' }}>
-                      {providerBadge(s.provider)}
+                      {providerBadge(s.provider, lang)}
                     </span>
                   </button>
                 ))
               )}
+            </div>
+            <div class="row-between" style={{ padding: '0 2px' }}>
+              <span class="muted" style={{ fontSize: '12px' }}>{tx('langLabel')}</span>
+              {renderLangToggle()}
             </div>
             <button
               class="btn"
@@ -2449,7 +2520,11 @@ export function App() {
               }}
             >
               <IconPlug size={15} />
-              <span>Conexión ({status === 'connected' ? 'activa' : 'offline'})</span>
+              <span>
+                {tx('drawerConnLabel', {
+                  state: status === 'connected' ? tx('drawerConnActive') : tx('drawerConnOffline')
+                })}
+              </span>
             </button>
           </aside>
         </div>
@@ -2459,8 +2534,8 @@ export function App() {
         <div class="backdrop sheet-wrap" onClick={() => setModelSheetOpen(false)}>
           <div class="sheet" onClick={(e) => e.stopPropagation()}>
             <div class="row-between">
-              <strong>Elegir agente o modelo</strong>
-              <button class="icon-btn" aria-label="Cerrar selector" onClick={() => setModelSheetOpen(false)}>
+              <strong>{tx('pickerTitle')}</strong>
+              <button class="icon-btn" aria-label={tx('ariaClosePicker')} onClick={() => setModelSheetOpen(false)}>
                 <IconClose />
               </button>
             </div>
@@ -2469,20 +2544,20 @@ export function App() {
                 type="search"
                 value={modelQuery}
                 onInput={(e) => setModelQuery((e.currentTarget as HTMLInputElement).value)}
-                placeholder="Buscar modelo o agente…"
+                placeholder={tx('pickerSearchPlaceholder')}
               />
             </label>
             <div class="picker-list">
               {pickerGroups.length === 0 ? (
                 <p class="muted" style={{ padding: '8px' }}>
-                  Sin coincidencias para "{modelQuery}".
+                  {tx('pickerNoMatches', { q: modelQuery })}
                 </p>
               ) : (
                 pickerGroups.map(({ agent, favorites, others }) => (
                   <div key={agent.provider} class="stack" style={{ gap: '4px', marginBottom: '8px' }}>
                     <p class="section-label" style={{ padding: '4px 6px 0' }}>
                       {agent.displayName.toUpperCase()} ({agent.models.length}) ·{' '}
-                      {providerSectionTag(agent.provider)}
+                      {providerSectionTag(agent.provider, lang)}
                     </p>
                     {favorites.map((m) => {
                       const active =
@@ -2495,7 +2570,7 @@ export function App() {
                         >
                           <span class="list-row-label">{m.name}</span>
                           <span class="mono muted" style={{ fontSize: '10.5px' }}>
-                            {active ? 'ACTIVO' : 'FAV'}
+                            {active ? tx('pickerActive') : tx('pickerFav')}
                           </span>
                         </button>
                       );
@@ -2512,7 +2587,7 @@ export function App() {
                           <span class="list-row-label">{m.name}</span>
                           {active && (
                             <span class="mono muted" style={{ fontSize: '10.5px' }}>
-                              ACTIVO
+                              {tx('pickerActive')}
                             </span>
                           )}
                         </button>
@@ -2530,15 +2605,17 @@ export function App() {
         <div class="backdrop sheet-wrap" onClick={() => setConnSheetOpen(false)}>
           <div class="sheet" onClick={(e) => e.stopPropagation()}>
             <div class="row-between">
-              <strong>Conexión con tu PC</strong>
-              <button class="icon-btn" aria-label="Cerrar conexión" onClick={() => setConnSheetOpen(false)}>
+              <strong>{tx('connSheetTitle')}</strong>
+              <button class="icon-btn" aria-label={tx('ariaCloseConn')} onClick={() => setConnSheetOpen(false)}>
                 <IconClose />
               </button>
             </div>
             {renderConnectForm()}
             <p class="muted">
-              Tu clave fija vive en <span class="mono">.vsc-bridge/host-auth.json</span>. Para
-              cambiarla ejecuta <span class="mono">npm run host -- --rotate-key</span>.
+              {tx('connSheetHintPrefix')}
+              <span class="mono">.vsc-bridge/host-auth.json</span>
+              {tx('connSheetHintMid')}
+              <span class="mono">npm run host -- --rotate-key</span>.
             </p>
           </div>
         </div>

@@ -1,61 +1,59 @@
 # Roadmap y estrategia de releases
 
-Hoja de ruta consolidada con [`docs/reports/PLAN_MAESTRO.md`](reports/PLAN_MAESTRO.md), reflejando con honestidad qué está **listo**, qué está **en curso / experimental** y qué está **pendiente**.
+Estado actual del proyecto, separando qué ya funciona, qué está en curso y qué queda pendiente.
 
 ---
 
 ## Fases
 
-### Fase 1 — Núcleo local `$0` y sincronización en VS Code *(Completada en su base; pulido en curso)*
+### Fase 1: Núcleo local `$0` y sincronización en VS Code *(Completada)*
 - **Listo:**
   - Cliente Preact + Vite + TypeScript + Capacitor `8.7.1` (`minSdkVersion=29`, `targetSdkVersion=36`).
   - Host AHP Node 22 (`host/server.mjs`) con clave fija de **8 dígitos** (`.vsc-bridge/host-auth.json`, `--rotate-key`), `AHP_HOST_BIND` opt-in para LAN y `AHP_ALLOWED_ORIGINS`.
-  - Extensión puente `companion-ext/` `v0.3.3` con control a 1 click (`ON / PARCIAL / OFF · Clave: <8 dígitos>`), URL USB/LAN visibles, toggle `allowLan`, auto-inicio y espejo de terminal (`shellIntegration` + `Start-Transcript`).
-  - Conexión inalámbrica directa por **red local / LAN** sin cable USB ni ADB (probada en vivo en Infinix X6525 Android 13, envío de mensajes funcional).
-  - CI principal `.github/workflows/ci.yml` en verde generando `app-debug.apk`, `app-release-unsigned.apk` y `vsc-mobile-bridge-vsix` + **`22` pruebas unitarias/seguridad** (`Vitest`) + suite E2E WebSocket multiplataforma (Linux + Windows).
-  - Workflow `.github/workflows/release.yml` listo para tags `v*` (`.apk`, `.vsix`, `SHA256SUMS.txt` y borrador de GitHub Release).
-  - `scripts/package-vsix.mjs` (pure ESM multiplataforma, sin dependencias) y `scripts/pack-extension.ps1` (PowerShell 5.1) ambos con lectura dinámica de versión e incluyendo `README.md` y `LICENSE.txt`.
+  - Extensión puente `companion-ext/` `v0.3.4` con control a 1 click (`ON / PARCIAL / OFF`), URL USB/LAN visibles, toggle `allowLan`, cambio de idioma (`auto`/`es`/`en`), auto-inicio y espejo de terminal (`shellIntegration` + `Start-Transcript`).
+  - Cambio de idioma `ES | EN` en la app móvil (`src/i18n.ts`).
+  - Conexión inalámbrica directa por **red local / LAN** sin cable USB ni ADB (probada en vivo en Infinix X6525 Android 13).
+  - CI principal `.github/workflows/ci.yml` en verde generando `app-debug.apk`, `app-release-unsigned.apk` y `vsc-mobile-bridge-vsix` con pruebas unitarias/seguridad (`Vitest`) y suite E2E WebSocket (Linux + Windows).
+  - Workflow `.github/workflows/release.yml` para tags `v*` (`.apk`, `.vsix`, `SHA256SUMS.txt` y borrador de GitHub Release).
+  - `scripts/package-vsix.mjs` (pure ESM multiplataforma, sin dependencias) y `scripts/pack-extension.ps1` (PowerShell 5.1) con lectura dinámica de versión e incluyendo `README.md` y `LICENSE.txt`.
 - **Por cerrar:**
-  - Unificar (o documentar explícitamente con etiquetas separadas) la numeración de versiones entre `package.json` (`0.1.0`), `android/app/build.gradle` (`versionName "1.0"`), `companion-ext/package.json` (`0.3.3`) y la etiqueta visual (`VSC-V1.0.0`).
+  - Unificar (o documentar por separado) las versiones entre `package.json` (`0.1.0`), `android/app/build.gradle` (`versionName "1.0"`), `companion-ext/package.json` (`0.3.4`) y la etiqueta visual (`VSC-V1.0.0`).
 
-### Fase 2 — Experiencia móvil completa y primer APK firmado (`v0.1.0`) *(En curso — base implementada)*
-- **Listo (`8ef4f25`):**
+### Fase 2: Experiencia móvil completa y primer APK firmado (`v0.1.0`) *(En curso)*
+- **Listo:**
   - Revisión de cambios reales (`git status` + `git diff` acotado a `64 KB`, respetando bloqueo de `.env`/llaves) en `Archivos → Cambios` con botón `Pedir ajuste`.
-  - Flujo real de aprobación de comandos (`el agente propone, tú apruebas`): riesgo `low`/`medium`/`high`, `cwd`, `✓ Aprobar` / `Rechazar`, historial con `exitCode`/salida y ejecución solo tras aprobación manual.
-  - Panel de **Avance en vivo y planes** (barra de progreso, pasos numerados, comentarios con reenvío opcional a VS Code) conectado a turnos reales de `vscode-chat`, `agente-vsc` y aprobaciones.
+  - Flujo de aprobación manual de comandos (`low`/`medium`/`high`, `cwd`, aprobar/rechazar, historial con `exitCode` y salida).
+  - Panel de avance en vivo y planes (barra de progreso, pasos numerados y comentarios con reenvío opcional a VS Code).
   - Alertas de solo 2 eventos (`Tarea terminada` / `Necesito tu ayuda`) con `@capacitor/local-notifications@8.3.2` y push opcional `$0` vía `ntfy`.
-  - Job opcional `build-android-release-signed` en `.github/workflows/ci.yml` (se activa con `vars.ENABLE_SIGNED_RELEASE == 'true'` y secrets `ANDROID_KEYSTORE_*`).
-  - Capturas reales verificadas en Android `13` (`Infinix X6525`).
+  - Job opcional `build-android-release-signed` en `.github/workflows/ci.yml` (`vars.ENABLE_SIGNED_RELEASE == 'true'` y secrets `ANDROID_KEYSTORE_*`).
+  - Pre-release público `v0.1.0-beta.1` publicado con `vsc-mobile-debug.apk`, `vsc-mobile-bridge-0.3.3.vsix` y `SHA256SUMS.txt`.
+  - Capturas reales y `demo.gif` verificados en Android `13` (`Infinix X6525`).
 - **Pendiente:**
-  - Configurar `ANDROID_KEYSTORE_*` en GitHub Secrets para publicar el primer **GitHub Release** firmado (compatible con Obtainium, `$0`).
+  - Configurar `ANDROID_KEYSTORE_*` en GitHub Secrets para publicar el primer APK firmado (compatible con Obtainium, `$0`).
   - Matriz adicional en dispositivos Android `10`, `14` y `16`.
-  - Diagrama gráfico y vídeo demostrativo de 30–60 segundos en `docs/assets/`.
+  - Diagrama visual y captura de la extensión dentro de VS Code en `docs/assets/`.
 
-### Fase 3 — Seguridad fuerte *(Pendiente — decisión abierta `Issue 1`)*
+### Fase 3: Seguridad fuerte *(Pendiente)*
 - Guardar credenciales en **`AndroidKeyStore` + `BiometricPrompt` (`CryptoObject`)** en lugar de `localStorage`.
-- Definir el rol exacto de un componente `companion/` para remoto:
-  - Opción A: proxy inverso obligatorio antes de exponer cualquier host.
-  - Opción B: helper local opcional para hooks y `git worktree`.
+- Definir el rol de un componente `companion/` para remoto (proxy inverso obligatorio vs helper local opcional).
 
-### Fase 4 — Acceso remoto sin fricción y multimodal *(Pendiente — decisión abierta `Issue 2`)*
+### Fase 4: Acceso remoto y multimodal *(Pendiente)*
 - Soporte de orígenes configurables para `Tailscale serve` / dominios `wss://` propios.
-- Emparejamiento por QR (nota: `qrcode` y `jsqr` ya están en `package.json`, pero la interfaz QR aún **no** está implementada).
-- Notificaciones push ciegas (BYO `ntfy` / FCM vs backend gratuito propio).
+- Emparejamiento por QR (`qrcode` y `jsqr` ya están en `package.json`, falta la interfaz).
+- Notificaciones push ciegas (BYO `ntfy` / FCM vs backend propio gratuito).
 - Adjuntos de imagen/capturas con selector de fotos Android (`Photo Picker`).
 
-### Fase 5 — Distribución pública *(Opcional)*
+### Fase 5: Distribución pública *(Opcional)*
 - **`$0`:** GitHub Releases + Obtainium.
 - **Google Play (`$25 USD` único opcional):** política de privacidad publicada, Data Safety, modo demo offline y 15–20 testers (mínimo 12) durante 14 días continuos.
 
 ---
 
-## Estructura sugerida para Releases y Changelog
+## Estructura de Releases y Changelog
 
-Actualmente **no existen releases publicados**. Cuando se publique el primero, se recomienda:
-
-1. **Versionado SemVer independiente y claro** (por ejemplo tags `v0.1.0-beta.1`, `v0.1.0` para app/host y `0.3.3` en `companion-ext/package.json` hasta alinearlos).
-2. **`CHANGELOG.md`** ya creado en raíz siguiendo [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) — actualizarlo en cada release.
-3. **Adjuntos recomendados por cada GitHub Release:**
-   - `vsc-mobile-vX.Y.Z.apk` (firmado) + `SHA256SUMS.txt`.
-   - `vsc-mobile-bridge-X.Y.Z.vsix` (con `README.md` incluido).
-   - Notas cortas en español: *Qué cambió*, *Compatibilidad probada*, *Cómo actualizar*, *Limitaciones conocidas*.
+1. **Versionado SemVer claro** (por ejemplo tags `v0.1.0-beta.1`, `v0.1.0` para app/host y versión propia en `companion-ext/package.json`).
+2. **`CHANGELOG.md`** en raíz siguiendo [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/), actualizado en cada release.
+3. **Adjuntos por cada GitHub Release:**
+   - `vsc-mobile-vX.Y.Z.apk` (o `debug` en beta) + `SHA256SUMS.txt`.
+   - `vsc-mobile-bridge-X.Y.Z.vsix` (con `README.md` y `LICENSE.txt`).
+   - Notas breves: qué cambió, compatibilidad probada, cómo actualizar y limitaciones conocidas.

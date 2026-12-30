@@ -11,7 +11,7 @@ flowchart LR
     M["Teléfono Android 10–16+\n(Preact + Vite + TS + Capacitor 8.7.1)"]
     W["WebSocket JSON-RPC\nws://127.0.0.1:8765 (USB)\no wss:// (Tailscale/remoto)"]
     H["host/server.mjs\nNode 22 + @ahpd/sdk@0.17.1"]
-    E["companion-ext/\nlocal.vsc-mobile-bridge v0.3.3\n(127.0.0.1 + Bearer token)"]
+    E["companion-ext/\nlocal.vsc-mobile-bridge v0.3.4\n(127.0.0.1 + Bearer token)"]
     V["VS Code 1.90–1.128.x\n(Chat + modelos + terminal)"]
     Q["hermes.agente-vsc\n(cola opcional)"]
     F["FreeLLMAPI local\n(/v1/chat/completions)"]
@@ -35,8 +35,9 @@ flowchart LR
 - **`src/app.tsx`:** interfaz de 5 pestañas (**Chat**, **Archivos**, **Terminal**, **Actividad**, **Agentes**), drawer de conversaciones, selector buscable de modelos/agentes, hoja de conexión con clave fija persistente y etiquetas de sincronización (`En ambos · VS Code`, `Desde VS Code (PC)`, `Solo móvil`).
 - **`src/client.ts`:** cliente AHP sobre `WebSocketTransport`, validación `ws://` loopback/LAN privada vs `wss://`, normalización `https://`→`wss://` y `http://`→`ws://`, limpieza de `?tkn=`, cambio de modelo (`chat/configChanged`), helpers de terminal (`extractTerminalText`, `extractTerminalCwd`, truncado `60 KB`) y formato del badge `VSC-V1.0.0 (<vscodeVersion>)`.
 - **`src/queue.ts`:** cola offline persistida en `localStorage` (`PENDIENTE`, `ENVIANDO`, `ESTADO_DESCONOCIDO`), sin auto-envío al reconectar y con fallback de IDs cuando `crypto.randomUUID` no existe (Android 10).
+- **`src/i18n.ts`:** diccionarios `es`/`en` sin dependencias externas, detección automática de idioma (`localStorage` + `navigator.language`) y selector `ES | EN` en conexión, cajón lateral y **Actividad**.
 - **`src/icons.tsx` / `src/styles.css`:** iconos SVG minimalistas y hoja de estilos oscura pensada para pantallas pequeñas con `env(safe-area-inset-*)` y fallback `vh`/`dvh`.
-- **`src/queue.test.ts` + `host/security.test.mjs`:** pruebas unitarias y de seguridad en Vitest (configuradas en `vitest.config.ts`).
+- **`src/queue.test.ts` + `src/i18n.test.ts` + `host/security.test.mjs` + `host/remote-control.test.mjs`:** pruebas unitarias, de paridad i18n y de seguridad en Vitest (`vitest.config.ts`).
 
 ### 2. Host AHP en PC (`host/`)
 - **`host/server.mjs`:** servidor AHP independiente en Node 22 (`@ahpd/sdk@0.17.1`) ligado por defecto a `127.0.0.1:8765` (o `0.0.0.0` con opt-in LAN):
@@ -52,7 +53,7 @@ flowchart LR
 - **`host/e2e-smoke.mjs`:** prueba end-to-end real por WebSocket usando carpetas temporales y mocks HTTP (auth fija/rotación, `401/403`, bloqueo `.env`, streaming/cancelación, cola `agente-vsc`, historial multi-turno, terminal con `cwd`, sync 2 vías de chat/modelo/terminal y manejo de `HTTP 500`).
 
 ### 3. Extensión puente de VS Code (`companion-ext/`)
-- **`companion-ext/package.json` (`0.3.3`):** registra comandos `vscMobileBridge.{menu,start,stop,restart,mirrorTerminal,status}` y ajustes `autoStart` / `allowLan` / `projectPath`.
+- **`companion-ext/package.json` (`0.3.4`):** registra comandos `vscMobileBridge.{menu,start,stop,restart,mirrorTerminal,status,toggleLanguage}` y ajustes `autoStart` / `allowLan` / `projectPath` / `language`.
 - **`companion-ext/extension.js`:**
   - Ciclo de vida 1-click desde la barra inferior (`VSC Mobile: ON / PARCIAL / OFF`).
   - Lanza y detiene `host/server.mjs`, `vite`, `adb nodaemon server` + `adb reverse` (`5173` y `8765`) y `devtunnel` (exigiendo `AHP_HOST_TOKEN >= 16` caracteres y sesión iniciada).
@@ -75,7 +76,7 @@ flowchart LR
 vsc-m/
 ├── src/                      # App móvil Preact + TypeScript, notificaciones locales y tests
 ├── host/                     # Host AHP (server.mjs), control remoto (remote-control.mjs), seguridad y E2E
-├── companion-ext/            # Extensión puente y control 1-click de VS Code (v0.3.3)
+├── companion-ext/            # Extensión puente y control 1-click de VS Code (v0.3.4)
 ├── android/                  # Proyecto Android generado por Capacitor 8.7.1
 ├── scripts/                  # check-android-sdk.mjs, pack-extension.ps1, package-vsix.mjs, setup.mjs
 ├── templates/                # Plantilla copilot-instructions.md
@@ -87,8 +88,7 @@ vsc-m/
 │   ├── SECURITY.md           # Modelo de seguridad y advertencias (ES)
 │   ├── ARCHITECTURE.md       # Este documento
 │   ├── ROADMAP.md            # Hoja de ruta y estructura de releases
-│   ├── assets/               # Capturas reales y guía de recursos visuales
-│   └── reports/              # Plan maestro, kit Fase 0, Goldfish y plan multi-transporte
+│   └── assets/               # Capturas reales, demo.gif y guía de recursos visuales
 ├── .github/
 │   ├── workflows/            # ci.yml (CI) y release.yml (releases por tag v*)
 │   └── ISSUE_TEMPLATE/       # Plantillas de bug report y feature request
@@ -102,12 +102,3 @@ vsc-m/
 ```
 
 *`npm run package:vsix` funciona en Node 22+ sin dependencias externas (pure ESM) y lee la versión desde `companion-ext/package.json`.*
-
----
-
-## Documentación histórica avanzada
-
-Los análisis previos y decisiones de arquitectura (`EGM`, `ECC`, `Ponytail`) se conservan en:
-- [`docs/reports/PLAN_MAESTRO.md`](reports/PLAN_MAESTRO.md)
-- [`docs/reports/FASE_0_PRUEBAS.md`](reports/FASE_0_PRUEBAS.md)
-- [`docs/reports/goldfish_review_report.md`](reports/goldfish_review_report.md)

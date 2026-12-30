@@ -9,7 +9,13 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 
-const EXT_VERSION = '0.3.3';
+const EXT_VERSION = (() => {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version || '0.3.4';
+  } catch {
+    return '0.3.4';
+  }
+})();
 const HOST_PORT = 8765;
 const DEV_PORT = 5173;
 const ADB_PORT = 5037;
@@ -17,6 +23,217 @@ const HOST_WS_URL = `ws://127.0.0.1:${HOST_PORT}`;
 const DEV_WEB_URL = `http://127.0.0.1:${DEV_PORT}`;
 const MAX_TERM_BUFFER = 60_000;
 const ANSI_ESCAPE_RE = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g;
+
+const STRINGS = {
+  es: {
+    keyLabel: 'Clave',
+    noKeyYet: 'Clave: sin generar aún',
+    noKeyYetStart: 'Clave: sin generar aún (enciende el servicio primero)',
+    statusPartial: 'PARCIAL',
+    tooltipTitle: 'VSC Mobile v{ver} (click para panel de control)',
+    tooltipLanUrl: 'URL Red (LAN): {url}',
+    tooltipLanOff: 'Modo Red (LAN): OFF',
+    tooltipKey: 'Clave: {key}',
+    tooltipBridge: 'Puente VS Code: {state}',
+    tooltipHost: 'Host AHP ({port}): {state}',
+    tooltipWeb: 'Web App ({port}): {state}',
+    tooltipAdb: 'ADB Server ({port}): {state}',
+    tooltipExternal: 'ON (externo)',
+    tooltipHostId: 'ID equipo: {id}',
+    tooltipNoAuth: 'Sin host-auth.json todavía',
+    termReadyBanner: '\n[Terminal 2 vías "VSC Mobile" lista · Start-Transcript activo]\n',
+    termMobileLabel: 'Móvil',
+    termNoShellInt: '(Ejecutado en VS Code. Sin shellIntegration ni transcript no se recibe salida PC → móvil.)\n',
+    errMissingProject: 'VSC Mobile: no se encontró host/server.mjs. Usa "Configurar ruta del proyecto" en el panel.',
+    msgStarted: 'VSC Mobile encendido. Revisa el ícono en la barra inferior.',
+    msgStoppedExternal: 'VSC Mobile: procesos propios detenidos, pero hay un servidor externo aún escuchando en 8765 o 5173.',
+    msgStopped: 'VSC Mobile apagado.',
+    btnCopyLan: 'Copiar URL Red',
+    btnCopyKey: 'Copiar clave',
+    btnCopyUsb: 'Copiar URL USB',
+    btnViewLogs: 'Ver logs',
+    copiedKey: 'Clave copiada: {val}',
+    copiedLan: 'URL Red copiada: {val}',
+    copiedUsb: 'URL USB copiada: {val}',
+    statusLanUrl: 'URL Red: {url}',
+    statusBridgeLine: 'Puente: {b} · Host({hp}): {h} · Web({dp}): {w} · ADB: {a}',
+    tunnelActive: 'Ya hay un Dev Tunnel gestionado activo.',
+    tunnelStopBtn: 'Detener túnel',
+    tunnelStopped: 'Dev Tunnel detenido.',
+    tunnelMissingCli: 'Microsoft Dev Tunnel CLI no está instalado en PATH.',
+    tunnelDocsBtn: 'Ver instrucciones',
+    tunnelDownloadBtn: 'Descargar (GitHub)',
+    tunnelNeedsToken: 'Por seguridad, no se permite abrir un túnel público con la clave de 8 dígitos. Define AHP_HOST_TOKEN (>=16 caracteres, recomendado 32+ bytes) antes de iniciar Dev Tunnel.',
+    tunnelLoginMsg: 'Completa devtunnel user login en la terminal y vuelve a elegir Microsoft Dev Tunnel.',
+    tunnelStarted: 'Dev Tunnel activo. URL copiada: {url}',
+    rotateMissingPath: 'Configura primero la ruta del proyecto VSC Mobile.',
+    rotateConfirmMsg: '¿Regenerar la clave fija? Los teléfonos tendrán que pegar la nueva clave una vez.',
+    rotateConfirmBtn: 'Sí, rotar clave',
+    pickProjectTitle: 'Selecciona la carpeta del proyecto VSC Mobile (contiene host/server.mjs)',
+    pickProjectInvalid: 'Esa carpeta no contiene host/server.mjs.',
+    pickProjectDone: 'Ruta configurada: {dir}',
+    menuLanUrlLabel: '$(radio-tower) URL Red (sin cable): {url}',
+    menuLanUrlDesc: 'Click para copiar · Conecta directo por Wi-Fi/red sin ADB',
+    menuUsbUrlLabel: '$(link) URL USB: {url}',
+    menuUsbUrlDesc: 'Web: {web} · Click para copiar URL',
+    menuKeyLabel: '$(key) Clave: {key}',
+    menuKeyDescWithId: 'ID: {id} · Click para copiar clave',
+    menuKeyDescEmpty: 'Enciende el servicio para generar la clave de 8 dígitos',
+    menuLanOn: '$(globe) Modo Red local (LAN): ACTIVADO',
+    menuLanOff: '$(lock) Modo Red local (LAN): DESACTIVADO',
+    menuLanDesc: 'Permite conectar por IP local sin cable USB ni ADB (ws:// sin cifrado TLS)',
+    menuTunnelLabel: '$(link-external) Remoto: Microsoft Dev Tunnel',
+    menuTunnelDesc: 'Crea un túnel seguro wss:// para conectar por internet sin cable ni IP local',
+    menuStartLabel: '$(play) Encender todo',
+    menuStartDesc: 'Host AHP + Web App + Puente + Túneles ADB',
+    menuStopLabel: '$(debug-stop) Apagar todo',
+    menuStopDesc: 'Detiene los servicios gestionados por la extensión',
+    menuRestartLabel: '$(refresh) Reiniciar todo',
+    menuRestartDesc: 'Apaga y vuelve a encender limpio',
+    menuStatusLabel: '$(info) Ver estado, URL y clave',
+    menuStatusDesc: 'Muestra la notificación con botones de copia',
+    menuRotateLabel: '$(sync) Rotar clave fija',
+    menuRotateDesc: 'Invalida la clave anterior y genera una nueva',
+    menuMirrorLabel: '$(terminal) Abrir terminal enlazada 2 vías (VSC Mobile)',
+    menuMirrorDesc: 'Espeja PC ↔ móvil incluso sin shellIntegration (Start-Transcript)',
+    menuAdbLabel: '$(plug) Reaplicar túneles USB (adb reverse)',
+    menuAdbDesc: 'Reabre puertos 5173 y 8765 al teléfono conectado',
+    menuAutoOn: '$(check) Auto-iniciar con VS Code: ACTIVADO',
+    menuAutoOff: '$(circle-slash) Auto-iniciar con VS Code: DESACTIVADO',
+    menuAutoDesc: 'Cambiar si arranca solo al abrir VS Code',
+    menuPathLabel: '$(folder-opened) Configurar ruta del proyecto',
+    menuPathEmpty: 'Sin configurar',
+    menuLangLabel: '$(globe) Idioma / Language: {current}',
+    menuLangDesc: 'Cambiar entre Auto (VS Code), Español e Inglés',
+    menuLogsLabel: '$(output) Ver logs',
+    menuLogsDesc: 'Abre el canal de salida VSC Mobile',
+    menuPlaceholder: 'Puente: {b} · Host({hp}): {h} · Web({dp}): {w} · Red: {lan}',
+    msgLanToggled: 'Modo Red local (LAN): {state}. Reiniciando servicio...',
+    msgAutoToggled: 'Auto-iniciar con VS Code: {state}.',
+    msgNoKeyYet: 'Aún no hay clave generada. Usa "Encender todo" primero.',
+    msgMirrorUnix: 'En macOS/Linux VS Code usa shellIntegration de forma nativa en todas las terminales.',
+    stateOn: 'ACTIVADO',
+    stateOff: 'DESACTIVADO',
+    langPickTitle: 'Idioma de VSC Mobile Bridge',
+    langAuto: 'Auto (seguir idioma de VS Code)',
+    langChanged: 'Idioma actualizado: {name}'
+  },
+  en: {
+    keyLabel: 'Key',
+    noKeyYet: 'Key: not generated yet',
+    noKeyYetStart: 'Key: not generated yet (start the service first)',
+    statusPartial: 'PARTIAL',
+    tooltipTitle: 'VSC Mobile v{ver} (click for control panel)',
+    tooltipLanUrl: 'LAN URL: {url}',
+    tooltipLanOff: 'LAN mode: OFF',
+    tooltipKey: 'Key: {key}',
+    tooltipBridge: 'VS Code bridge: {state}',
+    tooltipHost: 'AHP Host ({port}): {state}',
+    tooltipWeb: 'Web App ({port}): {state}',
+    tooltipAdb: 'ADB Server ({port}): {state}',
+    tooltipExternal: 'ON (external)',
+    tooltipHostId: 'Device ID: {id}',
+    tooltipNoAuth: 'No host-auth.json yet',
+    termReadyBanner: '\n[2-way terminal "VSC Mobile" ready · Start-Transcript active]\n',
+    termMobileLabel: 'Mobile',
+    termNoShellInt: '(Sent to VS Code. Without shellIntegration or transcript, PC → mobile output is unavailable.)\n',
+    errMissingProject: 'VSC Mobile: host/server.mjs not found. Use "Configure project path" in the panel.',
+    msgStarted: 'VSC Mobile started. Check the status bar item.',
+    msgStoppedExternal: 'VSC Mobile: managed processes stopped, but an external server is still listening on 8765 or 5173.',
+    msgStopped: 'VSC Mobile stopped.',
+    btnCopyLan: 'Copy LAN URL',
+    btnCopyKey: 'Copy key',
+    btnCopyUsb: 'Copy USB URL',
+    btnViewLogs: 'View logs',
+    copiedKey: 'Key copied: {val}',
+    copiedLan: 'LAN URL copied: {val}',
+    copiedUsb: 'USB URL copied: {val}',
+    statusLanUrl: 'LAN URL: {url}',
+    statusBridgeLine: 'Bridge: {b} · Host({hp}): {h} · Web({dp}): {w} · ADB: {a}',
+    tunnelActive: 'A managed Dev Tunnel is already running.',
+    tunnelStopBtn: 'Stop tunnel',
+    tunnelStopped: 'Dev Tunnel stopped.',
+    tunnelMissingCli: 'Microsoft Dev Tunnel CLI is not installed in PATH.',
+    tunnelDocsBtn: 'View docs',
+    tunnelDownloadBtn: 'Download (GitHub)',
+    tunnelNeedsToken: 'For security, public tunnels cannot use the 8-digit key. Set AHP_HOST_TOKEN (>=16 chars, 32+ random bytes recommended) before starting Dev Tunnel.',
+    tunnelLoginMsg: 'Finish devtunnel user login in the terminal and select Microsoft Dev Tunnel again.',
+    tunnelStarted: 'Dev Tunnel active. URL copied: {url}',
+    rotateMissingPath: 'Configure the VSC Mobile project path first.',
+    rotateConfirmMsg: 'Regenerate the fixed key? Phones will need to paste the new key once.',
+    rotateConfirmBtn: 'Yes, rotate key',
+    pickProjectTitle: 'Select the VSC Mobile project folder (containing host/server.mjs)',
+    pickProjectInvalid: 'That folder does not contain host/server.mjs.',
+    pickProjectDone: 'Project path set: {dir}',
+    menuLanUrlLabel: '$(radio-tower) LAN URL (wireless): {url}',
+    menuLanUrlDesc: 'Click to copy · Direct Wi-Fi/LAN without ADB',
+    menuUsbUrlLabel: '$(link) USB URL: {url}',
+    menuUsbUrlDesc: 'Web: {web} · Click to copy URL',
+    menuKeyLabel: '$(key) Key: {key}',
+    menuKeyDescWithId: 'ID: {id} · Click to copy key',
+    menuKeyDescEmpty: 'Start the service to generate the 8-digit key',
+    menuLanOn: '$(globe) Local network (LAN): ENABLED',
+    menuLanOff: '$(lock) Local network (LAN): DISABLED',
+    menuLanDesc: 'Allow direct LAN IP connections without USB or ADB (ws:// without TLS)',
+    menuTunnelLabel: '$(link-external) Remote: Microsoft Dev Tunnel',
+    menuTunnelDesc: 'Open a wss:// tunnel to connect over the internet',
+    menuStartLabel: '$(play) Start all',
+    menuStartDesc: 'AHP Host + Web App + Bridge + ADB tunnels',
+    menuStopLabel: '$(debug-stop) Stop all',
+    menuStopDesc: 'Stop services managed by the extension',
+    menuRestartLabel: '$(refresh) Restart all',
+    menuRestartDesc: 'Stop and start fresh',
+    menuStatusLabel: '$(info) View status, URL, and key',
+    menuStatusDesc: 'Show notification with copy buttons',
+    menuRotateLabel: '$(sync) Rotate fixed key',
+    menuRotateDesc: 'Invalidate the previous key and generate a new one',
+    menuMirrorLabel: '$(terminal) Open 2-way linked terminal (VSC Mobile)',
+    menuMirrorDesc: 'Mirror PC ↔ mobile even without shellIntegration (Start-Transcript)',
+    menuAdbLabel: '$(plug) Reapply USB tunnels (adb reverse)',
+    menuAdbDesc: 'Reopen ports 5173 and 8765 to the connected phone',
+    menuAutoOn: '$(check) Auto-start with VS Code: ENABLED',
+    menuAutoOff: '$(circle-slash) Auto-start with VS Code: DISABLED',
+    menuAutoDesc: 'Toggle automatic startup when VS Code opens',
+    menuPathLabel: '$(folder-opened) Configure project path',
+    menuPathEmpty: 'Not configured',
+    menuLangLabel: '$(globe) Language / Idioma: {current}',
+    menuLangDesc: 'Switch between Auto (VS Code), English, and Spanish',
+    menuLogsLabel: '$(output) View logs',
+    menuLogsDesc: 'Open the VSC Mobile output channel',
+    menuPlaceholder: 'Bridge: {b} · Host({hp}): {h} · Web({dp}): {w} · LAN: {lan}',
+    msgLanToggled: 'Local network (LAN): {state}. Restarting service...',
+    msgAutoToggled: 'Auto-start with VS Code: {state}.',
+    msgNoKeyYet: 'No key generated yet. Use "Start all" first.',
+    msgMirrorUnix: 'On macOS/Linux VS Code uses shellIntegration natively in terminals.',
+    stateOn: 'ENABLED',
+    stateOff: 'DISABLED',
+    langPickTitle: 'VSC Mobile Bridge Language',
+    langAuto: 'Auto (follow VS Code language)',
+    langChanged: 'Language updated: {name}'
+  }
+};
+
+function getLanguageSetting() {
+  const raw = String(vscode.workspace.getConfiguration('vscMobileBridge').get('language', 'auto') || 'auto');
+  return raw === 'es' || raw === 'en' ? raw : 'auto';
+}
+
+function getLang() {
+  const pref = getLanguageSetting();
+  if (pref === 'es' || pref === 'en') return pref;
+  return String(vscode.env.language || '').toLowerCase().startsWith('es') ? 'es' : 'en';
+}
+
+function t(key, vars) {
+  const lang = getLang();
+  let text = (STRINGS[lang] && STRINGS[lang][key]) || STRINGS.en[key] || key;
+  if (vars) {
+    for (const [k, v] of Object.entries(vars)) {
+      text = text.split(`{${k}}`).join(String(v));
+    }
+  }
+  return text;
+}
 
 let extContext = null;
 let output = null;
@@ -348,7 +565,7 @@ function ensureTranscriptTerminal() {
   }, 450);
 
   transcriptTimer = setInterval(readTranscriptDelta, 400);
-  appendTermOutput('\n[Terminal 2 vías "VSC Mobile" lista · Start-Transcript activo]\n');
+  appendTermOutput(t('termReadyBanner'));
   log(`Terminal 2 vías iniciada (transcript: ${transcriptPath})`);
   return term;
 }
@@ -667,10 +884,10 @@ function handleRequest(req, res) {
         const cleanCmd = rawCmd.trim();
         if (addNewLine && cleanCmd && !usingTranscript) {
           recordMobileCommand(cleanCmd);
-          appendTermOutput(`\n[Móvil · ${term.name}] > ${cleanCmd}\n`);
+          appendTermOutput(`\n[${t('termMobileLabel')} · ${term.name}] > ${cleanCmd}\n`);
           if (!term.shellIntegration && !warnedNoShellInt) {
             warnedNoShellInt = true;
-            appendTermOutput('(Ejecutado en VS Code. Sin shellIntegration ni transcript no se recibe salida PC → móvil.)\n');
+            appendTermOutput(t('termNoShellInt'));
           }
         }
         term.sendText(rawCmd, addNewLine);
@@ -801,13 +1018,13 @@ async function refreshStatusBar() {
   const allOn = st.bridgeUp && st.hostUp && st.devUp;
   const anyOn = st.bridgeUp || st.hostUp || st.devUp;
 
-  const keySuffix = auth?.token ? ` · Clave: ${auth.token}` : '';
+  const keySuffix = auth?.token ? ` · ${t('keyLabel')}: ${auth.token}` : '';
   if (allOn) {
     statusBar.text = `$(broadcast) VSC Mobile: ON${keySuffix}`;
     statusBar.backgroundColor = undefined;
     statusBar.color = new vscode.ThemeColor('testing.iconPassed');
   } else if (anyOn) {
-    statusBar.text = `$(warning) VSC Mobile: PARCIAL${keySuffix}`;
+    statusBar.text = `$(warning) VSC Mobile: ${t('statusPartial')}${keySuffix}`;
     statusBar.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
     statusBar.color = undefined;
   } else {
@@ -819,16 +1036,16 @@ async function refreshStatusBar() {
   const allowLan = isAllowLanEnabled();
   const lanUrl = allowLan ? getLanWsUrl() : '';
   statusBar.tooltip = [
-    `VSC Mobile v${EXT_VERSION} (click para panel de control)`,
+    t('tooltipTitle', { ver: EXT_VERSION }),
     `URL USB: ${HOST_WS_URL}`,
-    lanUrl ? `URL Red (LAN): ${lanUrl}` : `Modo Red (LAN): OFF`,
+    lanUrl ? t('tooltipLanUrl', { url: lanUrl }) : t('tooltipLanOff'),
     `URL Web: ${DEV_WEB_URL}`,
-    auth?.token ? `Clave: ${auth.token}` : 'Clave: sin generar aún',
-    `Puente VS Code: ${st.bridgeUp ? 'ON' : 'OFF'}`,
-    `Host AHP (${HOST_PORT}): ${st.hostUp ? (st.hostManaged ? 'ON' : 'ON (externo)') : 'OFF'}`,
-    `Web App (${DEV_PORT}): ${st.devUp ? (st.devManaged ? 'ON' : 'ON (externo)') : 'OFF'}`,
-    `ADB Server (${ADB_PORT}): ${st.adbUp ? (st.adbManaged ? 'ON' : 'ON (externo)') : 'OFF'}`,
-    auth?.hostId ? `ID equipo: ${auth.hostId}` : 'Sin host-auth.json todavía'
+    auth?.token ? t('tooltipKey', { key: auth.token }) : t('noKeyYet'),
+    t('tooltipBridge', { state: st.bridgeUp ? 'ON' : 'OFF' }),
+    t('tooltipHost', { port: HOST_PORT, state: st.hostUp ? (st.hostManaged ? 'ON' : t('tooltipExternal')) : 'OFF' }),
+    t('tooltipWeb', { port: DEV_PORT, state: st.devUp ? (st.devManaged ? 'ON' : t('tooltipExternal')) : 'OFF' }),
+    t('tooltipAdb', { port: ADB_PORT, state: st.adbUp ? (st.adbManaged ? 'ON' : t('tooltipExternal')) : 'OFF' }),
+    auth?.hostId ? t('tooltipHostId', { id: auth.hostId }) : t('tooltipNoAuth')
   ].join('\n');
   statusBar.show();
 }
@@ -873,9 +1090,7 @@ async function startAll(silent = false) {
     const projectDir = resolveProjectDir();
     if (!projectDir) {
       if (!silent) {
-        vscode.window.showWarningMessage(
-          'VSC Mobile: no se encontró host/server.mjs. Usa "Configurar ruta del proyecto" en el panel.'
-        );
+        vscode.window.showWarningMessage(t('errMissingProject'));
       }
       log('Falta projectPath válido (no se encontró host/server.mjs).');
       return;
@@ -954,7 +1169,7 @@ async function startAll(silent = false) {
     await delay(800);
     await refreshStatusBar();
     if (!silent) {
-      vscode.window.showInformationMessage('VSC Mobile encendido. Revisa el ícono en la barra inferior.');
+      vscode.window.showInformationMessage(t('msgStarted'));
     }
   } finally {
     lifecycleBusy = false;
@@ -977,11 +1192,9 @@ async function stopAll(silent = false) {
     const st = await getLiveStatus();
     if (!silent) {
       if (st.hostUp || st.devUp) {
-        vscode.window.showWarningMessage(
-          'VSC Mobile: procesos propios detenidos, pero hay un servidor externo aún escuchando en 8765 o 5173.'
-        );
+        vscode.window.showWarningMessage(t('msgStoppedExternal'));
       } else {
-        vscode.window.showInformationMessage('VSC Mobile apagado.');
+        vscode.window.showInformationMessage(t('msgStopped'));
       }
     }
   } finally {
@@ -1002,38 +1215,51 @@ async function showStatusAndCopyKey() {
   const allowLan = isAllowLanEnabled();
   const lanUrl = allowLan ? getLanWsUrl() : '';
   const summary = [
-    lanUrl ? `URL Red: ${lanUrl}` : '',
+    lanUrl ? t('statusLanUrl', { url: lanUrl }) : '',
     `URL USB: ${HOST_WS_URL}`,
-    auth?.token ? `Clave: ${auth.token}` : 'Clave: sin generar aún (enciende el servicio primero)',
+    auth?.token ? `${t('keyLabel')}: ${auth.token}` : t('noKeyYetStart'),
     auth?.hostId ? `ID: ${auth.hostId}` : '',
-    `Puente: ${st.bridgeUp ? 'ON' : 'OFF'} · Host(${HOST_PORT}): ${st.hostUp ? 'ON' : 'OFF'} · Web(${DEV_PORT}): ${st.devUp ? 'ON' : 'OFF'} · ADB: ${st.adbUp ? 'ON' : 'OFF'}`
+    t('statusBridgeLine', {
+      b: st.bridgeUp ? 'ON' : 'OFF',
+      hp: HOST_PORT,
+      h: st.hostUp ? 'ON' : 'OFF',
+      dp: DEV_PORT,
+      w: st.devUp ? 'ON' : 'OFF',
+      a: st.adbUp ? 'ON' : 'OFF'
+    })
   ]
     .filter(Boolean)
     .join(' | ');
 
   if (auth?.token) {
+    const btnCopyLan = t('btnCopyLan');
+    const btnCopyKey = t('btnCopyKey');
+    const btnCopyUsb = t('btnCopyUsb');
+    const btnViewLogs = t('btnViewLogs');
     const buttons = lanUrl
-      ? ['Copiar URL Red', 'Copiar clave', 'Copiar URL USB', 'Ver logs']
-      : ['Copiar clave', 'Copiar URL USB', 'Ver logs'];
+      ? [btnCopyLan, btnCopyKey, btnCopyUsb, btnViewLogs]
+      : [btnCopyKey, btnCopyUsb, btnViewLogs];
     const picked = await vscode.window.showInformationMessage(summary, ...buttons);
-    if (picked === 'Copiar clave') {
+    if (picked === btnCopyKey) {
       await vscode.env.clipboard.writeText(auth.token);
-      vscode.window.showInformationMessage(`Clave copiada: ${auth.token}`);
-    } else if (picked === 'Copiar URL Red' && lanUrl) {
+      vscode.window.showInformationMessage(t('copiedKey', { val: auth.token }));
+    } else if (picked === btnCopyLan && lanUrl) {
       await vscode.env.clipboard.writeText(lanUrl);
-      vscode.window.showInformationMessage(`URL Red copiada: ${lanUrl}`);
-    } else if (picked === 'Copiar URL USB') {
+      vscode.window.showInformationMessage(t('copiedLan', { val: lanUrl }));
+    } else if (picked === btnCopyUsb) {
       await vscode.env.clipboard.writeText(HOST_WS_URL);
-      vscode.window.showInformationMessage(`URL USB copiada: ${HOST_WS_URL}`);
-    } else if (picked === 'Ver logs') {
+      vscode.window.showInformationMessage(t('copiedUsb', { val: HOST_WS_URL }));
+    } else if (picked === btnViewLogs) {
       output.show();
     }
   } else {
-    const picked = await vscode.window.showInformationMessage(summary, 'Copiar URL USB', 'Ver logs');
-    if (picked === 'Copiar URL USB') {
+    const btnCopyUsb = t('btnCopyUsb');
+    const btnViewLogs = t('btnViewLogs');
+    const picked = await vscode.window.showInformationMessage(summary, btnCopyUsb, btnViewLogs);
+    if (picked === btnCopyUsb) {
       await vscode.env.clipboard.writeText(HOST_WS_URL);
-      vscode.window.showInformationMessage(`URL USB copiada: ${HOST_WS_URL}`);
-    } else if (picked === 'Ver logs') {
+      vscode.window.showInformationMessage(t('copiedUsb', { val: HOST_WS_URL }));
+    } else if (picked === btnViewLogs) {
       output.show();
     }
   }
@@ -1044,28 +1270,24 @@ async function setupDevTunnel() {
   if (!wsDir) return;
 
   if (isProcAlive(tunnelProc)) {
-    const pick = await vscode.window.showInformationMessage(
-      'Ya hay un Dev Tunnel gestionado activo.',
-      'Detener túnel'
-    );
-    if (pick === 'Detener túnel') {
+    const stopBtn = t('tunnelStopBtn');
+    const pick = await vscode.window.showInformationMessage(t('tunnelActive'), stopBtn);
+    if (pick === stopBtn) {
       await killTree(tunnelProc);
       tunnelProc = null;
-      vscode.window.showInformationMessage('Dev Tunnel detenido.');
+      vscode.window.showInformationMessage(t('tunnelStopped'));
     }
     return;
   }
 
   const isInstalled = await checkCommand('devtunnel');
   if (!isInstalled) {
-    const res = await vscode.window.showErrorMessage(
-      'Microsoft Dev Tunnel CLI no está instalado en PATH.',
-      'Ver instrucciones',
-      'Descargar (GitHub)'
-    );
-    if (res === 'Ver instrucciones') {
+    const docsBtn = t('tunnelDocsBtn');
+    const dlBtn = t('tunnelDownloadBtn');
+    const res = await vscode.window.showErrorMessage(t('tunnelMissingCli'), docsBtn, dlBtn);
+    if (res === docsBtn) {
       vscode.env.openExternal(vscode.Uri.parse('https://aka.ms/devtunnels/docs'));
-    } else if (res === 'Descargar (GitHub)') {
+    } else if (res === dlBtn) {
       vscode.env.openExternal(vscode.Uri.parse('https://github.com/microsoft/dev-tunnels/releases'));
     }
     return;
@@ -1073,9 +1295,7 @@ async function setupDevTunnel() {
 
   const envToken = String(process.env.AHP_HOST_TOKEN || '').trim();
   if (envToken.length < 16) {
-    vscode.window.showErrorMessage(
-      'Por seguridad, no se permite abrir un túnel público con la clave de 8 dígitos. Define AHP_HOST_TOKEN (>=16 caracteres, recomendado 32+ bytes) antes de iniciar Dev Tunnel.'
-    );
+    vscode.window.showErrorMessage(t('tunnelNeedsToken'));
     return;
   }
 
@@ -1084,9 +1304,7 @@ async function setupDevTunnel() {
     const loginTerm = vscode.window.createTerminal('VSC Mobile Tunnel Login');
     loginTerm.show();
     loginTerm.sendText('devtunnel user login');
-    vscode.window.showInformationMessage(
-      'Completa devtunnel user login en la terminal y vuelve a elegir Microsoft Dev Tunnel.'
-    );
+    vscode.window.showInformationMessage(t('tunnelLoginMsg'));
     return;
   }
 
@@ -1105,7 +1323,7 @@ async function setupDevTunnel() {
         urlShown = true;
         const wsUrl = match[0].replace(/^https:\/\//i, 'wss://');
         void vscode.env.clipboard.writeText(wsUrl);
-        vscode.window.showInformationMessage(`Dev Tunnel activo. URL copiada: ${wsUrl}`);
+        vscode.window.showInformationMessage(t('tunnelStarted', { url: wsUrl }));
       }
     }
   };
@@ -1137,15 +1355,16 @@ function checkCommandArgs(cmd, args) {
 async function rotateFixedKey() {
   const projectDir = resolveProjectDir();
   if (!projectDir) {
-    vscode.window.showWarningMessage('Configura primero la ruta del proyecto VSC Mobile.');
+    vscode.window.showWarningMessage(t('rotateMissingPath'));
     return;
   }
+  const confirmBtn = t('rotateConfirmBtn');
   const confirm = await vscode.window.showWarningMessage(
-    '¿Regenerar la clave fija? Los teléfonos tendrán que pegar la nueva clave una vez.',
+    t('rotateConfirmMsg'),
     { modal: true },
-    'Sí, rotar clave'
+    confirmBtn
   );
-  if (confirm !== 'Sí, rotar clave') return;
+  if (confirm !== confirmBtn) return;
   const authPath = path.join(projectDir, '.vsc-bridge', 'host-auth.json');
   await stopAll(true);
   try {
@@ -1163,17 +1382,36 @@ async function pickProjectPath() {
     canSelectFiles: false,
     canSelectFolders: true,
     canSelectMany: false,
-    title: 'Selecciona la carpeta del proyecto VSC Mobile (contiene host/server.mjs)'
+    title: t('pickProjectTitle')
   });
   if (!selected || !selected[0]) return;
   const dir = selected[0].fsPath;
   if (!isValidProjectDir(dir)) {
-    vscode.window.showErrorMessage('Esa carpeta no contiene host/server.mjs.');
+    vscode.window.showErrorMessage(t('pickProjectInvalid'));
     return;
   }
   await vscode.workspace.getConfiguration('vscMobileBridge').update('projectPath', dir, vscode.ConfigurationTarget.Global);
   await extContext?.globalState.update('projectPath', dir);
-  vscode.window.showInformationMessage(`Ruta configurada: ${dir}`);
+  vscode.window.showInformationMessage(t('pickProjectDone', { dir }));
+}
+
+async function switchLanguage() {
+  const current = getLanguageSetting();
+  const options = [
+    { label: t('langAuto'), description: 'auto', value: 'auto' },
+    { label: 'Español', description: 'es', value: 'es' },
+    { label: 'English', description: 'en', value: 'en' }
+  ].map((o) => ({
+    ...o,
+    picked: o.value === current
+  }));
+  const picked = await vscode.window.showQuickPick(options, {
+    title: t('langPickTitle')
+  });
+  if (!picked) return;
+  await vscode.workspace.getConfiguration('vscMobileBridge').update('language', picked.value, vscode.ConfigurationTarget.Global);
+  await refreshStatusBar();
+  vscode.window.showInformationMessage(t('langChanged', { name: picked.label }));
 }
 
 async function openControlMenu() {
@@ -1184,94 +1422,108 @@ async function openControlMenu() {
   const autoStart = cfg.get('autoStart', true);
   const allowLan = isAllowLanEnabled();
   const lanUrl = getLanWsUrl();
+  const langSetting = getLanguageSetting();
+  const langLabel = langSetting === 'auto' ? `Auto (${getLang().toUpperCase()})` : langSetting.toUpperCase();
 
   const items = [
     ...(allowLan && lanUrl
       ? [
         {
-          label: `$(radio-tower) URL Red (sin cable): ${lanUrl}`,
-          description: 'Click para copiar · Conecta directo por Wi-Fi/red sin ADB',
+          label: t('menuLanUrlLabel', { url: lanUrl }),
+          description: t('menuLanUrlDesc'),
           action: 'copyLanUrl'
         }
       ]
       : []),
     {
-      label: `$(link) URL USB: ${HOST_WS_URL}`,
-      description: `Web: ${DEV_WEB_URL} · Click para copiar URL`,
+      label: t('menuUsbUrlLabel', { url: HOST_WS_URL }),
+      description: t('menuUsbUrlDesc', { web: DEV_WEB_URL }),
       action: 'copyUrl'
     },
     {
-      label: auth?.token ? `$(key) Clave: ${auth.token}` : '$(key) Clave: sin generar aún',
+      label: auth?.token ? t('menuKeyLabel', { key: auth.token }) : `$(key) ${t('noKeyYet')}`,
       description: auth?.hostId
-        ? `ID: ${auth.hostId} · Click para copiar clave`
-        : 'Enciende el servicio para generar la clave de 8 dígitos',
+        ? t('menuKeyDescWithId', { id: auth.hostId })
+        : t('menuKeyDescEmpty'),
       action: 'copyKey'
     },
     {
-      label: allowLan ? '$(globe) Modo Red local (LAN): ACTIVADO' : '$(lock) Modo Red local (LAN): DESACTIVADO',
-      description: 'Permite conectar por IP local sin cable USB ni ADB (ws:// sin cifrado TLS)',
+      label: allowLan ? t('menuLanOn') : t('menuLanOff'),
+      description: t('menuLanDesc'),
       action: 'toggleLan'
     },
     {
-      label: '$(link-external) Remoto: Microsoft Dev Tunnel',
-      description: 'Crea un túnel seguro wss:// para conectar por internet sin cable ni IP local',
+      label: t('menuTunnelLabel'),
+      description: t('menuTunnelDesc'),
       action: 'devTunnel'
     },
     {
-      label: '$(play) Encender todo',
-      description: 'Host AHP + Web App + Puente + Túneles ADB',
+      label: t('menuStartLabel'),
+      description: t('menuStartDesc'),
       action: 'start'
     },
     {
-      label: '$(debug-stop) Apagar todo',
-      description: 'Detiene los servicios gestionados por la extensión',
+      label: t('menuStopLabel'),
+      description: t('menuStopDesc'),
       action: 'stop'
     },
     {
-      label: '$(refresh) Reiniciar todo',
-      description: 'Apaga y vuelve a encender limpio',
+      label: t('menuRestartLabel'),
+      description: t('menuRestartDesc'),
       action: 'restart'
     },
     {
-      label: '$(info) Ver estado, URL y clave',
-      description: 'Muestra la notificación con botones de copia',
+      label: t('menuStatusLabel'),
+      description: t('menuStatusDesc'),
       action: 'status'
     },
     {
-      label: '$(sync) Rotar clave fija',
-      description: 'Invalida la clave anterior y genera una nueva',
+      label: t('menuRotateLabel'),
+      description: t('menuRotateDesc'),
       action: 'rotate'
     },
     {
-      label: '$(terminal) Abrir terminal enlazada 2 vías (VSC Mobile)',
-      description: 'Espeja PC ↔ móvil incluso sin shellIntegration (Start-Transcript)',
+      label: t('menuMirrorLabel'),
+      description: t('menuMirrorDesc'),
       action: 'mirror'
     },
     {
-      label: '$(plug) Reaplicar túneles USB (adb reverse)',
-      description: 'Reabre puertos 5173 y 8765 al teléfono conectado',
+      label: t('menuAdbLabel'),
+      description: t('menuAdbDesc'),
       action: 'adb'
     },
     {
-      label: autoStart ? '$(check) Auto-iniciar con VS Code: ACTIVADO' : '$(circle-slash) Auto-iniciar con VS Code: DESACTIVADO',
-      description: 'Cambiar si arranca solo al abrir VS Code',
+      label: autoStart ? t('menuAutoOn') : t('menuAutoOff'),
+      description: t('menuAutoDesc'),
       action: 'toggleAuto'
     },
     {
-      label: '$(folder-opened) Configurar ruta del proyecto',
-      description: resolveProjectDir() || 'Sin configurar',
+      label: t('menuPathLabel'),
+      description: resolveProjectDir() || t('menuPathEmpty'),
       action: 'path'
     },
     {
-      label: '$(output) Ver logs',
-      description: 'Abre el canal de salida VSC Mobile',
+      label: t('menuLangLabel', { current: langLabel }),
+      description: t('menuLangDesc'),
+      action: 'language'
+    },
+    {
+      label: t('menuLogsLabel'),
+      description: t('menuLogsDesc'),
       action: 'logs'
     }
   ];
 
   const picked = await vscode.window.showQuickPick(items, {
-    title: `VSC Mobile v${EXT_VERSION}${auth?.token ? ` · Clave: ${auth.token}` : ''} · ${allowLan && lanUrl ? lanUrl : HOST_WS_URL}`,
-    placeHolder: `Puente: ${st.bridgeUp ? 'ON' : 'OFF'} · Host(${HOST_PORT}): ${st.hostUp ? 'ON' : 'OFF'} · Web(${DEV_PORT}): ${st.devUp ? 'ON' : 'OFF'} · Red: ${allowLan ? 'ON' : 'OFF'}`
+    title: `VSC Mobile v${EXT_VERSION}${auth?.token ? ` · ${t('keyLabel')}: ${auth.token}` : ''} · ${allowLan && lanUrl ? lanUrl : HOST_WS_URL}`,
+    placeHolder: t('menuPlaceholder', {
+      b: st.bridgeUp ? 'ON' : 'OFF',
+      hp: HOST_PORT,
+      h: st.hostUp ? 'ON' : 'OFF',
+      dp: DEV_PORT,
+      w: st.devUp ? 'ON' : 'OFF',
+      lan: allowLan ? 'ON' : 'OFF'
+    })
   });
   if (!picked) return;
 
@@ -1279,13 +1531,13 @@ async function openControlMenu() {
     case 'copyLanUrl':
       if (lanUrl) {
         await vscode.env.clipboard.writeText(lanUrl);
-        vscode.window.showInformationMessage(`URL Red copiada: ${lanUrl}`);
+        vscode.window.showInformationMessage(t('copiedLan', { val: lanUrl }));
       }
       break;
     case 'toggleLan':
       await cfg.update('allowLan', !allowLan, vscode.ConfigurationTarget.Global);
       vscode.window.showInformationMessage(
-        `Modo Red local (LAN): ${!allowLan ? 'ACTIVADO' : 'DESACTIVADO'}. Reiniciando servicio...`
+        t('msgLanToggled', { state: !allowLan ? t('stateOn') : t('stateOff') })
       );
       await restartAll();
       break;
@@ -1294,14 +1546,14 @@ async function openControlMenu() {
       break;
     case 'copyUrl':
       await vscode.env.clipboard.writeText(HOST_WS_URL);
-      vscode.window.showInformationMessage(`URL copiada: ${HOST_WS_URL}`);
+      vscode.window.showInformationMessage(t('copiedUsb', { val: HOST_WS_URL }));
       break;
     case 'copyKey':
       if (auth?.token) {
         await vscode.env.clipboard.writeText(auth.token);
-        vscode.window.showInformationMessage(`Clave copiada: ${auth.token}`);
+        vscode.window.showInformationMessage(t('copiedKey', { val: auth.token }));
       } else {
-        vscode.window.showWarningMessage('Aún no hay clave generada. Usa "Encender todo" primero.');
+        vscode.window.showWarningMessage(t('msgNoKeyYet'));
       }
       break;
     case 'start':
@@ -1329,11 +1581,14 @@ async function openControlMenu() {
     case 'toggleAuto':
       await cfg.update('autoStart', !autoStart, vscode.ConfigurationTarget.Global);
       vscode.window.showInformationMessage(
-        `Auto-iniciar con VS Code: ${!autoStart ? 'ACTIVADO' : 'DESACTIVADO'}.`
+        t('msgAutoToggled', { state: !autoStart ? t('stateOn') : t('stateOff') })
       );
       break;
     case 'path':
       await pickProjectPath();
+      break;
+    case 'language':
+      await switchLanguage();
       break;
     case 'logs':
       output.show();
@@ -1429,12 +1684,16 @@ function activate(context) {
     vscode.commands.registerCommand('vscMobileBridge.mirrorTerminal', () => {
       const term = ensureTranscriptTerminal();
       if (!term) {
-        vscode.window.showInformationMessage(
-          'En macOS/Linux VS Code usa shellIntegration de forma nativa en todas las terminales.'
-        );
+        vscode.window.showInformationMessage(t('msgMirrorUnix'));
       }
     }),
     vscode.commands.registerCommand('vscMobileBridge.status', showStatusAndCopyKey),
+    vscode.commands.registerCommand('vscMobileBridge.toggleLanguage', switchLanguage),
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      if (e.affectsConfiguration('vscMobileBridge.language')) {
+        void refreshStatusBar();
+      }
+    }),
     vscode.workspace.onDidChangeWorkspaceFolders(() => {
       removeBridgeFile();
       if (activePort && getWorkspacePath()) {

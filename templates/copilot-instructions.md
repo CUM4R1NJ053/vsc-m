@@ -2,7 +2,7 @@
 
 > **Advertencia:** Este archivo es **solo una guía de estilo y precaución para GitHub Copilot**. No es un control de seguridad real (puede ignorarse ante contenido no confiable o errores del modelo) y **no** se carga automáticamente en Roo, Hermes ni FreeLLMAPI.
 
-## Flujo de Trabajo con Herramientas de IA (2026)
+## Scripts y submódulos opcionales
 
 - Los submódulos opcionales en `tools/` (`ruflo`, `nanolize`, `Decepticon`) requieren inicializar `.gitmodules` y sus propias dependencias locales antes de usarlos; usa los scripts estándar del proyecto (`npm run typecheck`, `npm test`, `npm run test:e2e`, `npm run build`).
 

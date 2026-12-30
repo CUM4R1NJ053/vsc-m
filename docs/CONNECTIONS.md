@@ -1,6 +1,6 @@
 # Conexiones: USB, Red local (LAN), ADB por Wi-Fi y Tailscale
 
-Por seguridad, el cliente móvil bloquea `ws://` sin cifrar hacia hosts públicos en Internet (exige **`wss://`**). Solo permite `ws://` en loopback (`127.0.0.1` / `localhost`) y —en **builds debug**— en redes privadas RFC1918 (`10.x.x.x`, `172.16-31.x.x`, `192.168.x.x`, `*.local`).
+Por seguridad, el cliente móvil bloquea `ws://` sin cifrar hacia hosts públicos en Internet (exige **`wss://`**). Solo permite `ws://` en loopback (`127.0.0.1` / `localhost`) y, en **builds debug**, en redes privadas RFC1918 (`10.x.x.x`, `172.16-31.x.x`, `192.168.x.x`, `*.local`).
 
 | Método | ¿Funciona fuera de casa / 4G? | Cifrado | Dificultad | Costo |
 | :--- | :---: | :---: | :---: | :---: |
@@ -12,7 +12,7 @@ Por seguridad, el cliente móvil bloquea `ws://` sin cifrar hacia hosts público
 
 ---
 
-## 1b. Red local / LAN directa (sin cable USB ni ADB) — probado en vivo
+## 1b. Red local / LAN directa (sin cable USB ni ADB)
 
 Ideal para pruebas rápidas con el **APK debug** cuando el teléfono alcanza la IP de tu PC por Wi-Fi o router local (sin usar cable ni `adb`).
 
@@ -26,7 +26,7 @@ Ideal para pruebas rápidas con el **APK debug** cuando el teléfono alcanza la 
 
 ---
 
-## 1. Cable USB (`adb reverse`) — recomendado para empezar
+## 1. Cable USB (`adb reverse`), recomendado para empezar
 
 1. Activa *Opciones de desarrollador → Depuración por USB* en tu Android.
 2. Conecta el cable y acepta el cuadro de autorización RSA en el teléfono.

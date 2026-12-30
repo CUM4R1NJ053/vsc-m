@@ -25,9 +25,9 @@ Esta guía separa tres caminos claros: **descarga rápida**, **instalación avan
 
 ## 1. Descarga rápida (usuarios finales)
 
-> **Estado actual:** **todavía no hay GitHub Releases ni APK firmados publicados.**
+> **Estado actual:** existe el pre-release [**`v0.1.0-beta.1`**](https://github.com/CUM4R1NJ053/vsc-m/releases/tag/v0.1.0-beta.1) con APK debug y `.vsix`. El primer APK firmado está pendiente de configurar el keystore en GitHub Secrets.
 
-Mientras se publica el primer release firmado, puedes obtener un **APK de pruebas (debug)** gratis desde GitHub Actions:
+Si prefieres descargar un artefacto recién compilado desde GitHub Actions:
 
 1. Haz fork o abre el repositorio en GitHub: <https://github.com/CUM4R1NJ053/vsc-m>
 2. Ve a la pestaña **Actions** → workflow **`CI`** (`.github/workflows/ci.yml`).
@@ -49,7 +49,7 @@ cd vsc-m
 npm install
 ```
 
-### Paso 2: Instalar la extensión de VS Code (`v0.3.3`)
+### Paso 2: Instalar la extensión de VS Code (`v0.3.4`)
 
 En **Windows (PowerShell)**, desde la raíz del proyecto:
 
@@ -71,7 +71,7 @@ La extensión se auto-inicia con VS Code (`vscMobileBridge.autoStart: true`) y m
 2. En VS Code, haz click en **`VSC Mobile: ON`** en la barra inferior:
    - Si algún servicio está en `OFF`, pulsa **`Encender todo`**.
    - Si el túnel USB no estaba listo cuando conectaste el cable, pulsa **`Reaplicar túneles USB (adb reverse)`**.
-   - Verás arriba la **URL** (`ws://127.0.0.1:8765`) y la **clave de 8 dígitos** — haz click en cualquiera para copiarla.
+   - Verás arriba la **URL** (`ws://127.0.0.1:8765`) y la **clave de 8 dígitos**; haz click en cualquiera para copiarla.
 3. En tu teléfono abre **`http://127.0.0.1:5173/`** (o el APK debug).
 4. Pega la URL (si cambiaste de USB a Wi-Fi/Tailscale) y la **clave de 8 dígitos**, deja marcada **`Recordar este dispositivo (auto-conectar al abrir)`** y pulsa **Conectar**.
 5. La barra superior del teléfono mostrará **`VSC-V1.0.0 (<tu versión de VS Code>)`**.
@@ -116,10 +116,10 @@ adb reverse tcp:8765 tcp:8765
 | `npm run dev` | Levanta el servidor Vite (`127.0.0.1:5173`) |
 | `npm run host` | Inicia el host AHP en Node 22 (`127.0.0.1:8765`) |
 | `npm run typecheck` | Ejecuta `tsc --noEmit` |
-| `npm test` | Corre las pruebas unitarias y de seguridad con Vitest (`22/22` tests) |
+| `npm test` | Corre las pruebas unitarias, i18n y de seguridad con Vitest |
 | `npm run test:e2e` | Corre la suite E2E WebSocket (`host/e2e-smoke.mjs`) en carpetas temporales aisladas |
 | `npm run build` | Compila la app web de producción en `dist/` (`es2020`, `chrome77`) |
-| `npm run package:vsix` | Genera `dist/vsc-mobile-bridge-0.3.3.vsix` en Node 22+ sin dependencias externas |
+| `npm run package:vsix` | Genera `dist/vsc-mobile-bridge-0.3.4.vsix` en Node 22+ sin dependencias externas |
 | `npm run check:android` | Verifica que `android/variables.gradle` conserve `minSdkVersion=29` y `targetSdkVersion=36` |
 | `npm run cap:sync` | Ejecuta `cap sync android` (usar `CAP_ENV=dev` para dev loopback/LAN) |
 

@@ -1621,7 +1621,7 @@ async function createAgents(options, workspaceDir, remoteControl = {}) {
                 ],
                 notify: false
               });
-              pushChunk(`\n- Estado: \`en_curso\` — tomada por **${worker}**.\n`);
+              pushChunk(`\n- Estado: \`en_curso\` (tomada por **${worker}**).\n`);
             }
             if (found.folder === 'completadas' || found.folder === 'fallidas') {
               const ok = found.folder === 'completadas';
@@ -2087,7 +2087,7 @@ if (isDirectRun) {
   const running = await startLocalHost({ enableVsc: true, rotateKey });
   const isLoopback = running.host === '127.0.0.1' || running.host === 'localhost' || running.host === '::1';
   console.log(
-    `AHP local host listo en ${running.wsUrl} (bind ${running.host}${isLoopback ? ', solo loopback' : ', RED LOCAL — ws:// sin cifrado TLS'})`
+    `AHP local host listo en ${running.wsUrl} (bind ${running.host}${isLoopback ? ', solo loopback' : ', RED LOCAL: ws:// sin cifrado TLS'})`
   );
   console.log(`ID de equipo: ${running.hostId}`);
   if (running.authSource === 'env') {
