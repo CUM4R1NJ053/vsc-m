@@ -33,6 +33,12 @@ No cloud account, no telemetry, and no forced VS Code upgrade. Works with VS Cod
 | :---: | :---: | :---: | :---: |
 | ![Approvals](docs/assets/screenshot-agents.png) | ![Approved](docs/assets/screenshot-approved.png) | ![Drawer](docs/assets/screenshot-drawer.png) | ![Models](docs/assets/screenshot-models.png) |
 
+<p align="center">
+  <img src="docs/assets/screenshot-vscode-ext.png" alt="VSC Mobile ON in VS Code status bar (key hidden)" width="420" />
+  <br />
+  <sub>VS Code status bar (<code>v0.3.5</code>): pairing key hidden outside the panel</sub>
+</p>
+
 ---
 
 ## Architecture
@@ -81,10 +87,12 @@ Read [SECURITY.md](SECURITY.md) (English) · [docs/SECURITY.md](docs/SECURITY.md
 
 ### Option A: GitHub Releases (pre-built)
 
-Download the latest pre-release ([**`v0.1.0-beta.2`**](https://github.com/CUM4R1NJ053/vsc-m/releases/tag/v0.1.0-beta.2)) or browse all [**Releases**](https://github.com/CUM4R1NJ053/vsc-m/releases):
-- `vsc-mobile-debug.apk` *(debug pre-release until a permanent signing keystore is set up)*
-- `vsc-mobile-bridge-0.3.4.vsix` (install with `code --install-extension vsc-mobile-bridge-0.3.4.vsix --force`)
+Download the latest signed pre-release ([**`v0.1.0-beta.3`**](https://github.com/CUM4R1NJ053/vsc-m/releases/tag/v0.1.0-beta.3)) or browse all [**Releases**](https://github.com/CUM4R1NJ053/vsc-m/releases):
+- `vsc-mobile-release.apk` *(signed APK; if upgrading from an older debug APK, uninstall the debug APK once first)*
+- `vsc-mobile-bridge-0.3.5.vsix` (install with `code --install-extension vsc-mobile-bridge-0.3.5.vsix --force`)
 - `SHA256SUMS.txt` (verify checksums before installing)
+
+Signing certificate SHA-256 fingerprint: `2B:8B:25:24:54:FD:AE:56:99:4B:D5:BF:C7:BB:86:3A:37:F4:44:D3:A5:2F:CC:F1:33:11:D8:10:8A:30:FD:EF`
 
 Then reload VS Code (`Ctrl+Shift+P` → `Developer: Reload Window`), click `VSC Mobile: ON` in the status bar to view/copy the 8-digit key, and connect.
 
@@ -142,8 +150,8 @@ Then reload VS Code (`Ctrl+Shift+P` → `Developer: Reload Window`), click `VSC 
 
 ## Project Status
 
-- ✅ **Ready & tested:** Synced VS Code chat (pinned session + `/chat/new` sync) & model picker, **inline Chat action dock** (approve/reject commands, live task progress, and **`Changes (N)`** diff sheet right inside Chat), real Git diff viewer (`64 KB`, secret blocking, exact `+N`/`-N`, `git add` approve and 2-tap revert), cleaned & deduplicated agent activity steps (`fs.watch`), adaptive `Auto | Lite | Full` performance mode, `ES | EN` language switcher (app + VS Code extension `v0.3.5`, key hidden from status bar), 2-way linked terminal, offline queue (never auto-sends), brute-force protection (`429`), Android local notifications (`@capacitor/local-notifications@8.3.2`) + optional `ntfy` push, Markdown tables/italics/rules, cross-platform `.vsix` packager, `31/31` Vitest tests + E2E smoke test.
-- 🟡 **In progress:** First signed GitHub Release (`release.yml` ready; awaiting repository keystore secrets), Firebase push (`google-services.json` not configured), device compatibility matrix (tested on Android 13 so far).
+- ✅ **Ready & tested:** Synced VS Code chat (pinned session + `/chat/new` sync) & model picker, **inline Chat action dock** (approve/reject commands, live task progress, and **`Changes (N)`** diff sheet right inside Chat), real Git diff viewer (`64 KB`, secret blocking, exact `+N`/`-N`, `git add` approve and 2-tap revert), cleaned & deduplicated agent activity steps (`fs.watch`), adaptive `Auto | Lite | Full` performance mode, `ES | EN` language switcher (app + VS Code extension `v0.3.5`, key hidden from status bar), **signed Android release APK** (`v0.1.0-beta.3`), 2-way linked terminal, offline queue (never auto-sends), brute-force protection (`429`), Android local notifications (`@capacitor/local-notifications@8.3.2`) + optional `ntfy` push, Markdown tables/italics/rules, cross-platform `.vsix` packager, `31/31` Vitest tests + E2E smoke test.
+- 🟡 **In progress:** Firebase push (`google-services.json` not configured), device compatibility matrix (tested on Android 13 so far).
 - 🔴 **Planned:** `AndroidKeyStore` + `BiometricPrompt` credential vault (permission reserved, not active yet), QR code pairing UI (`qrcode`/`jsqr` already installed), macOS/Linux `.sh` extension installer.
 
 ---

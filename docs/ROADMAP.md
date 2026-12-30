@@ -29,12 +29,11 @@ Estado actual del proyecto, separando qué ya funciona, qué está en curso y qu
   - Panel de avance en vivo y planes (barra de progreso, pasos numerados y comentarios con reenvío opcional a VS Code).
   - Alertas de solo 2 eventos (`Tarea terminada` / `Necesito tu ayuda`) con `@capacitor/local-notifications@8.3.2` y push opcional `$0` vía `ntfy`.
   - Job opcional `build-android-release-signed` en `.github/workflows/ci.yml` (`vars.ENABLE_SIGNED_RELEASE == 'true'` y secrets `ANDROID_KEYSTORE_*`).
-  - Pre-release público `v0.1.0-beta.2` publicado con `vsc-mobile-debug.apk`, `vsc-mobile-bridge-0.3.4.vsix` y `SHA256SUMS.txt`.
-  - Capturas reales y `demo.gif` verificados en Android `13` (`Infinix X6525`).
+  - Pre-release firmado **`v0.1.0-beta.3`** publicado con `vsc-mobile-release.apk` (CI `52804139055` en verde), `vsc-mobile-bridge-0.3.5.vsix` y `SHA256SUMS.txt`.
+  - Capturas reales (incluida barra inferior de VS Code `docs/assets/screenshot-vscode-ext.png` sin clave) y `demo.gif` verificados en Android `13` (`Infinix X6525`).
 - **Pendiente:**
-  - Configurar `ANDROID_KEYSTORE_*` en GitHub Secrets para publicar el primer APK firmado (compatible con Obtainium, `$0`).
   - Matriz adicional en dispositivos Android `10`, `14` y `16`.
-  - Diagrama visual y captura de la extensión dentro de VS Code en `docs/assets/`.
+  - Diagrama visual estático en `docs/assets/`.
 
 ### Fase 3: Seguridad fuerte *(Pendiente)*
 - Guardar credenciales en **`AndroidKeyStore` + `BiometricPrompt` (`CryptoObject`)** en lugar de `localStorage`.

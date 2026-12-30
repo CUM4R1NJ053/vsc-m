@@ -25,7 +25,7 @@ Esta guía separa tres caminos claros: **descarga rápida**, **instalación avan
 
 ## 1. Descarga rápida (usuarios finales)
 
-> **Estado actual:** existe el pre-release [**`v0.1.0-beta.2`**](https://github.com/CUM4R1NJ053/vsc-m/releases/tag/v0.1.0-beta.2) con APK debug y `.vsix` `0.3.4`. El primer APK firmado está pendiente de configurar el keystore en GitHub Secrets.
+> **Estado actual:** existe el pre-release firmado [**`v0.1.0-beta.3`**](https://github.com/CUM4R1NJ053/vsc-m/releases/tag/v0.1.0-beta.3) con `vsc-mobile-release.apk` y `vsc-mobile-bridge-0.3.5.vsix` (si vienes del APK debug anterior, desinstálalo una sola vez antes de instalar el firmado).
 
 Si prefieres descargar un artefacto recién compilado desde GitHub Actions:
 

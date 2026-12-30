@@ -33,6 +33,12 @@ Sin cuentas en la nube, sin telemetría y sin obligarte a actualizar VS Code. Fu
 | :---: | :---: | :---: | :---: |
 | ![Aprobaciones](docs/assets/screenshot-agents.png) | ![Aprobado](docs/assets/screenshot-approved.png) | ![Cajón](docs/assets/screenshot-drawer.png) | ![Modelos](docs/assets/screenshot-models.png) |
 
+<p align="center">
+  <img src="docs/assets/screenshot-vscode-ext.png" alt="VSC Mobile ON en la barra inferior de VS Code (clave oculta)" width="420" />
+  <br />
+  <sub>Barra inferior de VS Code (<code>v0.3.5</code>): clave oculta fuera del panel</sub>
+</p>
+
 ---
 
 ## Arquitectura
@@ -81,10 +87,12 @@ Ver [SECURITY.md](SECURITY.md) (inglés) · [docs/SECURITY.md](docs/SECURITY.md)
 
 ### Opción A: GitHub Releases (precompilado)
 
-Descarga el pre-release ([**`v0.1.0-beta.2`**](https://github.com/CUM4R1NJ053/vsc-m/releases/tag/v0.1.0-beta.2)) o revisa todos los [**Releases**](https://github.com/CUM4R1NJ053/vsc-m/releases):
-- `vsc-mobile-debug.apk` *(pre-release debug mientras se configura un keystore permanente de firma)*
-- `vsc-mobile-bridge-0.3.4.vsix` (instalar con `code --install-extension vsc-mobile-bridge-0.3.4.vsix --force`)
+Descarga el pre-release firmado ([**`v0.1.0-beta.3`**](https://github.com/CUM4R1NJ053/vsc-m/releases/tag/v0.1.0-beta.3)) o revisa todos los [**Releases**](https://github.com/CUM4R1NJ053/vsc-m/releases):
+- `vsc-mobile-release.apk` *(APK firmado; si vienes de un APK debug anterior, desinstálalo una sola vez antes de instalar este)*
+- `vsc-mobile-bridge-0.3.5.vsix` (instalar con `code --install-extension vsc-mobile-bridge-0.3.5.vsix --force`)
 - `SHA256SUMS.txt` (verifica los checksums antes de instalar)
+
+Huella SHA-256 del certificado de firma: `2B:8B:25:24:54:FD:AE:56:99:4B:D5:BF:C7:BB:86:3A:37:F4:44:D3:A5:2F:CC:F1:33:11:D8:10:8A:30:FD:EF`
 
 Recarga VS Code (`Ctrl+Shift+P` → `Developer: Reload Window`), haz click en `VSC Mobile: ON` en la barra inferior para ver/copiar la clave de 8 dígitos y conéctate.
 
@@ -142,8 +150,8 @@ Recarga VS Code (`Ctrl+Shift+P` → `Developer: Reload Window`), haz click en `V
 
 ## Estado del proyecto
 
-- ✅ **Listo y probado:** chat sincronizado de VS Code (sesión fijada + `/chat/new`) y selector de modelos, **dock de acciones dentro del Chat** (aprobar/rechazar comandos, barra de progreso activa y hoja **`Cambios (N)`** sin cambiar de pestaña), visor de diffs reales de Git (`64 KB`, bloqueo de secretos, `+N`/`-N` exacto, aprobar con `git add` y revertir en 2 toques), pasos del agente limpios y deduplicados (`fs.watch`), modo adaptativo `Auto | Ligero | Completo`, cambio de idioma `ES | EN` (app + extensión `v0.3.5`, clave oculta en la barra inferior), terminal enlazada 2 vías, cola offline (sin auto-envío), anti-fuerza bruta (`429`), notificaciones locales Android (`@capacitor/local-notifications@8.3.2`) + push opcional `ntfy`, tablas/itálica/separadores Markdown, empaquetador `.vsix` multiplataforma, `31/31` tests Vitest + E2E.
-- 🟡 **En desarrollo:** primer GitHub Release firmado (`release.yml` listo; pendiente configurar secrets del keystore), push Firebase (`google-services.json` no configurado), matriz ampliada de dispositivos (probado en Android 13).
+- ✅ **Listo y probado:** chat sincronizado de VS Code (sesión fijada + `/chat/new`) y selector de modelos, **dock de acciones dentro del Chat** (aprobar/rechazar comandos, barra de progreso activa y hoja **`Cambios (N)`** sin cambiar de pestaña), visor de diffs reales de Git (`64 KB`, bloqueo de secretos, `+N`/`-N` exacto, aprobar con `git add` y revertir en 2 toques), pasos del agente limpios y deduplicados (`fs.watch`), modo adaptativo `Auto | Ligero | Completo`, cambio de idioma `ES | EN` (app + extensión `v0.3.5`, clave oculta en la barra inferior), **APK release firmado** (`v0.1.0-beta.3`), terminal enlazada 2 vías, cola offline (sin auto-envío), anti-fuerza bruta (`429`), notificaciones locales Android (`@capacitor/local-notifications@8.3.2`) + push opcional `ntfy`, tablas/itálica/separadores Markdown, empaquetador `.vsix` multiplataforma, `31/31` tests Vitest + E2E.
+- 🟡 **En desarrollo:** push Firebase (`google-services.json` no configurado), matriz ampliada de dispositivos (probado en Android 13).
 - 🔴 **Por hacer:** bóveda de credenciales con `AndroidKeyStore` + `BiometricPrompt` (permiso reservado, aún sin usar), UI de emparejamiento por QR (`qrcode`/`jsqr` ya instalados), script instalador `.sh` para macOS/Linux.
 
 ---

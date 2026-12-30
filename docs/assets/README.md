@@ -19,7 +19,7 @@ Capturas reales tomadas en un **`Infinix X6525` (Android 13)** y enlazadas desde
 | `screenshot-activity.png` | Pestaña **Actividad** con **`Idioma (ES \| EN)`** y **`Rendimiento (Auto \| Ligero \| Completo)`** | ✅ Listo |
 | `screenshot-agents.png` | Pestaña **Agentes** con tarjetas **Aprobar / Rechazar** y nivel de riesgo | ✅ Listo |
 | `screenshot-approved.png` | Resultado tras aprobar un comando (`exit 0` + salida + barra `TERMINADO`) | ✅ Listo |
-| `screenshot-vscode-ext.png` | Barra inferior de VS Code mostrando `VSC Mobile: ON` y el menú abierto | `TODO` |
+| `screenshot-vscode-ext.png` | Barra inferior de VS Code mostrando `VSC Mobile: ON` con la clave oculta (`v0.3.5`) | ✅ Listo |
 | `connection-diagram.png` | Imagen estática de modos de conexión (hoy se usa diagrama Mermaid en README) | `TODO` |
 | `demo.gif` | Recorrido animado de 10 pasos (conexión → `ES \| EN` → aprobación inline → progreso → pasos limpios → cambios → diff `+2` → `git add` → modo Ligero/Completo → terminal) | ✅ Listo |
 

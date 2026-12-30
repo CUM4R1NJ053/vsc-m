@@ -5,8 +5,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.1.0-beta.3] - 2026-12-30
+
+> First **signed** Android APK pre-release. Companion VS Code extension version: `0.3.5`. Android `versionName "1.0"` / `versionCode 1`.
+> Signing certificate SHA-256 fingerprint: `2B:8B:25:24:54:FD:AE:56:99:4B:D5:BF:C7:BB:86:3A:37:F4:44:D3:A5:2F:CC:F1:33:11:D8:10:8A:30:FD:EF`
+
 ### Security
 - **VS Code extension `0.3.5`:** hid the 8-digit pairing key from passive UI (`statusBar.text`, hover `tooltip`, and QuickPick header `title`). The status bar now shows only `VSC Mobile: ON / PARCIAL / OFF` and the tooltip displays `Key: hidden (click to view or copy)`; the key remains accessible inside the opened control menu (`Clave` / `Key` row and `View status, URL, and key` notification).
+- **Signed release APKs enabled in CI/Releases:** configured repository signing secrets and `ENABLE_SIGNED_RELEASE=true`; CI run `52804139055` passed `build-android-release-signed`.
+
+### Added
+- Captured and embedded `docs/assets/screenshot-vscode-ext.png` showing `VSC Mobile: ON` in the VS Code status bar with the pairing key hidden.
 
 ## [0.1.0-beta.2] - 2026-12-30
 
