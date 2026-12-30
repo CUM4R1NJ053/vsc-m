@@ -5,6 +5,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.1.0-beta.2] - 2026-12-30
+
+> Companion VS Code extension version: `0.3.4`. Android `versionName "1.0"` / `versionCode 1` (debug APK pre-release until permanent release signing secrets are configured).
+
 ### Added
 - **Inline Chat action dock & diffs sheet:** approve/reject pending commands (`✓ Aprobar` / `Rechazar`) and track active task progress directly above the Chat composer without switching tabs; tap the **`Cambios (N)` / `Changes (N)`** chip inside Chat to review colored green/red diffs and approve/revert right in place.
 - **Live agent activity steps in chat** (`fs.watch` + `extractActivitySteps` in `host/server.mjs`): parses tool invocations, edited files, progress messages, thinking notes, warnings, and started MCP servers from VS Code `chatSessions/*.json` and serves them via `/api/overview` (`chatActivity`).

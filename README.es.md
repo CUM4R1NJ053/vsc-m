@@ -81,9 +81,9 @@ Ver [SECURITY.md](SECURITY.md) (inglés) · [docs/SECURITY.md](docs/SECURITY.md)
 
 ### Opción A: GitHub Releases (precompilado)
 
-Descarga el pre-release ([**`v0.1.0-beta.1`**](https://github.com/CUM4R1NJ053/vsc-m/releases/tag/v0.1.0-beta.1)) o revisa todos los [**Releases**](https://github.com/CUM4R1NJ053/vsc-m/releases):
+Descarga el pre-release ([**`v0.1.0-beta.2`**](https://github.com/CUM4R1NJ053/vsc-m/releases/tag/v0.1.0-beta.2)) o revisa todos los [**Releases**](https://github.com/CUM4R1NJ053/vsc-m/releases):
 - `vsc-mobile-debug.apk` *(pre-release debug mientras se configura un keystore permanente de firma)*
-- `vsc-mobile-bridge-0.3.3.vsix` (incluida en `v0.1.0-beta.1`; instalar con `code --install-extension vsc-mobile-bridge-0.3.3.vsix --force`)
+- `vsc-mobile-bridge-0.3.4.vsix` (instalar con `code --install-extension vsc-mobile-bridge-0.3.4.vsix --force`)
 - `SHA256SUMS.txt` (verifica los checksums antes de instalar)
 
 Recarga VS Code (`Ctrl+Shift+P` → `Developer: Reload Window`) y conéctate con la clave de 8 dígitos visible en la barra inferior de VS Code.

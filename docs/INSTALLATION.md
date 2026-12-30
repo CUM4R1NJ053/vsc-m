@@ -25,7 +25,7 @@ Esta guía separa tres caminos claros: **descarga rápida**, **instalación avan
 
 ## 1. Descarga rápida (usuarios finales)
 
-> **Estado actual:** existe el pre-release [**`v0.1.0-beta.1`**](https://github.com/CUM4R1NJ053/vsc-m/releases/tag/v0.1.0-beta.1) con APK debug y `.vsix`. El primer APK firmado está pendiente de configurar el keystore en GitHub Secrets.
+> **Estado actual:** existe el pre-release [**`v0.1.0-beta.2`**](https://github.com/CUM4R1NJ053/vsc-m/releases/tag/v0.1.0-beta.2) con APK debug y `.vsix` `0.3.4`. El primer APK firmado está pendiente de configurar el keystore en GitHub Secrets.
 
 Si prefieres descargar un artefacto recién compilado desde GitHub Actions:
 
