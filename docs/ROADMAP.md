@@ -10,8 +10,8 @@ Estado actual del proyecto, separando qué ya funciona, qué está en curso y qu
 - **Listo:**
   - Cliente Preact + Vite + TypeScript + Capacitor `8.7.1` (`minSdkVersion=29`, `targetSdkVersion=36`).
   - Host AHP Node 22 (`host/server.mjs`) con clave fija de **8 dígitos** (`.vsc-bridge/host-auth.json`, `--rotate-key`), `AHP_HOST_BIND` opt-in para LAN y `AHP_ALLOWED_ORIGINS`.
-  - Extensión puente `companion-ext/` `v0.4.0` con control a 1 click (`ON / PARCIAL / OFF`), clave oculta fuera del panel (solo visible al abrir el menú o estado), caché de modelos (60 s), feed `/activity/live`, URL USB/LAN, toggle `allowLan`, cambio de idioma (`auto`/`es`/`en`), auto-inicio y espejo de terminal (`shellIntegration` + `Start-Transcript`).
-  - Versiones unificadas en **`0.4.0`** (`package.json`, `companion-ext/package.json`, `android/app/build.gradle` `versionCode 2` y badge dinámico `VSC v0.4.0`), validadas por `npm run check:versions` en CI y Release.
+  - Extensión puente `companion-ext/` `v0.4.1` con control a 1 click (`ON / PARCIAL / OFF`), clave oculta fuera del panel (solo visible al abrir el menú o estado), caché de modelos (60 s), feed `/activity/live`, sync **Keep / Undo** (`chatEditing.acceptFile` / `discardFile`), URL USB/LAN, toggle `allowLan`, cambio de idioma (`auto`/`es`/`en`), auto-inicio y espejo de terminal (`shellIntegration` + `Start-Transcript`).
+  - Versiones unificadas en **`0.4.1`** (`package.json`, `companion-ext/package.json`, `android/app/build.gradle` `versionCode 3` y badge dinámico `VSC v0.4.1`), validadas por `npm run check:versions` en CI y Release.
   - Cambio de idioma `ES | EN` en la app móvil (`src/i18n.ts`).
   - Conexión inalámbrica directa por **red local / LAN** sin cable USB ni ADB (probada en vivo en Infinix X6525 Android 13).
   - CI principal `.github/workflows/ci.yml` en verde generando `app-debug.apk`, `app-release-unsigned.apk` y `vsc-mobile-bridge-vsix` con pruebas unitarias/seguridad (`Vitest`) y suite E2E WebSocket (Linux + Windows).

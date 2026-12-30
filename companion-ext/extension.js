@@ -11,9 +11,9 @@ const { spawn } = require('node:child_process');
 
 const EXT_VERSION = (() => {
   try {
-    return JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version || '0.4.0';
+    return JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version || '0.4.1';
   } catch {
-    return '0.4.0';
+    return '0.4.1';
   }
 })();
 const HOST_PORT = 8765;
@@ -273,6 +273,23 @@ let liveActivitySeq = 0;
 let liveActivityEvents = [];
 const editDebounceTimers = new Map();
 const IGNORED_ACTIVITY_RE = /(?:^|[\\/])(node_modules|\.git|\.vsc-bridge|dist|build)(?:[\\/]|$)/i;
+const BLOCKED_EDIT_NAMES_RE = /^(\.env(\..+)?|.*\.(jks|keystore|pem|p12|pfx)|id_rsa.*)$/i;
+
+function resolveSafeWorkspaceFile(relPath) {
+  const ws = getWorkspacePath();
+  if (!ws || typeof relPath !== 'string') return null;
+  const cleaned = relPath.replace(/\\/g, '/').trim();
+  if (!cleaned || cleaned.includes('\0') || path.isAbsolute(cleaned) || /^[a-zA-Z]:/.test(cleaned)) {
+    return null;
+  }
+  const root = path.resolve(ws);
+  const full = path.resolve(root, cleaned);
+  const rel = path.relative(root, full);
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return null;
+  const parts = rel.replace(/\\/g, '/').split('/').filter(Boolean);
+  if (parts.some((p) => BLOCKED_EDIT_NAMES_RE.test(p))) return { blocked: true, rel: rel.replace(/\\/g, '/') };
+  return { full, rel: rel.replace(/\\/g, '/'), blocked: false };
+}
 
 function recordLiveActivity(kind, label, done = false) {
   const cleanLabel = String(label || '').replace(/\s+/g, ' ').trim().slice(0, 110);
@@ -884,6 +901,39 @@ function handleRequest(req, res) {
           reusedChat: body.newChat !== true,
           modelSelector: selector
         });
+      })
+      .catch((err) => sendJson(res, 500, { ok: false, error: err.message }));
+    return;
+  }
+
+  if (req.method === 'POST' && (urlPath === '/edits/accept' || urlPath === '/edits/reject')) {
+    const action = urlPath === '/edits/accept' ? 'accept' : 'reject';
+    readJsonBody(req)
+      .then(async (body) => {
+        const target = resolveSafeWorkspaceFile(body.path);
+        if (!target) {
+          sendJson(res, 400, { ok: false, error: 'Ruta de archivo inválida.' });
+          return;
+        }
+        if (target.blocked) {
+          sendJson(res, 403, { ok: false, error: `Archivo bloqueado por seguridad: ${path.basename(target.rel)}` });
+          return;
+        }
+        const uri = vscode.Uri.file(target.full);
+        const cmd = action === 'accept' ? 'chatEditing.acceptFile' : 'chatEditing.discardFile';
+        await vscode.commands.executeCommand(cmd, uri);
+        let saved = false;
+        if (action === 'accept' && Array.isArray(vscode.workspace.textDocuments)) {
+          const targetKey = target.full.toLowerCase();
+          const dirtyDoc = vscode.workspace.textDocuments.find(
+            (doc) => doc && doc.isDirty && doc.uri?.scheme === 'file' && doc.uri.fsPath?.toLowerCase() === targetKey
+          );
+          if (dirtyDoc && typeof dirtyDoc.save === 'function') {
+            saved = Boolean(await dirtyDoc.save().catch(() => false));
+          }
+        }
+        log(`Edición VS Code sincronizada (${action}): ${target.rel}`);
+        sendJson(res, 200, { ok: true, action, path: target.rel, command: cmd, saved });
       })
       .catch((err) => sendJson(res, 500, { ok: false, error: err.message }));
     return;

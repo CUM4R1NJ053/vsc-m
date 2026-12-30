@@ -5,6 +5,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-30
+
+> Unified patch release (`package.json`, `companion-ext/package.json`, `android/app/build.gradle` `versionName "0.4.1"` / `versionCode 3`).
+
+### Fixed
+- **Sync phone Approve / Revert with VS Code Chat Editing Session:** `POST /api/diffs/approve` and `POST /api/diffs/reject` now notify `companion-ext` (`POST /edits/accept` → `chatEditing.acceptFile`, `POST /edits/reject` → `chatEditing.discardFile`) before staging/reverting in Git, so tapping **Approve** or **Revert** on the phone clears the **Keep / Undo** bar inside VS Code as well (and saves the approved file if its editor buffer was dirty). Mobile notices now confirm `Approved in Git and VS Code` / `Reverted in Git and VS Code` when synced.
+- **Safer reject when VS Code Undo deletes a new file first:** `rejectFileDiff()` re-checks `git status` after VS Code Undo and accurately reports `removed` / `untracked` based on disk state.
+
 ## [0.4.0] - 2026-12-30
 
 > First **unified-version signed release** (`package.json`, `companion-ext/package.json`, `android/app/build.gradle` `versionName`, and UI badge all aligned to `0.4.0`; Android `versionCode 2`).

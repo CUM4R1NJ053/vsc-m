@@ -43,7 +43,7 @@ export interface AhpConnection {
   close(): Promise<void>;
 }
 
-const DEFAULT_APP_VERSION = '0.4.0';
+const DEFAULT_APP_VERSION = '0.4.1';
 export const APP_VERSION =
   typeof __APP_VERSION__ !== 'undefined' && __APP_VERSION__ ? __APP_VERSION__ : DEFAULT_APP_VERSION;
 
@@ -592,7 +592,7 @@ export function approveFileDiff(
   wsBaseUrl: string,
   token: string,
   relPath: string
-): Promise<{ ok: boolean; path: string; staged: boolean }> {
+): Promise<{ ok: boolean; path: string; staged: boolean; vscodeSynced?: boolean }> {
   return hostApiRequest(wsBaseUrl, token, '/api/diffs/approve', {
     method: 'POST',
     body: JSON.stringify({ path: relPath })
@@ -603,7 +603,7 @@ export function rejectFileDiff(
   wsBaseUrl: string,
   token: string,
   relPath: string
-): Promise<{ ok: boolean; path: string; discarded: boolean; removed: boolean; untracked?: boolean }> {
+): Promise<{ ok: boolean; path: string; discarded: boolean; removed: boolean; untracked?: boolean; vscodeSynced?: boolean }> {
   return hostApiRequest(wsBaseUrl, token, '/api/diffs/reject', {
     method: 'POST',
     body: JSON.stringify({ path: relPath })

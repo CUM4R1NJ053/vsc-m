@@ -1316,9 +1316,13 @@ export function App() {
     setErrorMsg('');
     setConfirmRejectDiff(null);
     try {
-      await approveFileDiff(creds.url, creds.token, relPath);
+      const res = await approveFileDiff(creds.url, creds.token, relPath);
       setOpenDiff((prev) => (prev && prev.path === relPath ? { ...prev, staged: true, untracked: false } : prev));
-      setDiffNotice(tx('filesApprovedNotice', { path: relPath }));
+      setDiffNotice(
+        res.vscodeSynced
+          ? tx('filesApprovedSyncedNotice', { path: relPath })
+          : tx('filesApprovedNotice', { path: relPath })
+      );
       await refreshOverview(true);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
@@ -1339,7 +1343,9 @@ export function App() {
       setDiffNotice(
         res.untracked
           ? tx('filesUnstagedNotice', { path: relPath })
-          : tx('filesRejectedNotice', { path: relPath })
+          : res.vscodeSynced
+            ? tx('filesRejectedSyncedNotice', { path: relPath })
+            : tx('filesRejectedNotice', { path: relPath })
       );
       await refreshOverview(true);
     } catch (err) {

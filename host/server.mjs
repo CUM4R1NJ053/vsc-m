@@ -2465,6 +2465,17 @@ export async function startLocalHost(options = {}) {
           }
           return { bridgeOpened: Boolean(sent.ok) };
         },
+        onSyncVsCodeEdit: async (action, relPath) => {
+          const route = action === 'accept' ? '/edits/accept' : '/edits/reject';
+          const res = await callVsCodeBridge(
+            workspaceDir,
+            'POST',
+            route,
+            { path: relPath },
+            { bridgeDir: vscBridgeDir, timeoutMs: 5000 }
+          );
+          return Boolean(res.ok);
+        },
         extraOverview: () => ({
           chatActivity: Object.fromEntries(chatActivity.entries())
         })

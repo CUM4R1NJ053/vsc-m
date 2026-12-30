@@ -65,9 +65,17 @@ describe('workspace diffs', () => {
       expect(traversal.ok).toBe(false);
       expect(traversal.status).toBe(400);
 
-      // Approve (stage) app.txt
-      const approved = await approveFileDiff(dir, 'app.txt', { blockedRe: BLOCKED_RE });
-      expect(approved).toMatchObject({ ok: true, path: 'app.txt', staged: true });
+      // Approve (stage) app.txt and sync VS Code editing session Keep first
+      const vscCalls = [];
+      const approved = await approveFileDiff(dir, 'app.txt', {
+        blockedRe: BLOCKED_RE,
+        onSyncVsCodeEdit: async (action, rel) => {
+          vscCalls.push([action, rel]);
+          return true;
+        }
+      });
+      expect(approved).toMatchObject({ ok: true, path: 'app.txt', staged: true, vscodeSynced: true });
+      expect(vscCalls).toEqual([['accept', 'app.txt']]);
       const afterApprove = await getFileDiff(dir, 'app.txt', { blockedRe: BLOCKED_RE });
       expect(afterApprove).toMatchObject({ ok: true, staged: true, additions: 2, deletions: 1 });
 
@@ -76,16 +84,36 @@ describe('workspace diffs', () => {
       expect((await rejectFileDiff(dir, '.env', { blockedRe: BLOCKED_RE })).status).toBe(403);
       expect((await rejectFileDiff(dir, '../outside.txt', { blockedRe: BLOCKED_RE })).status).toBe(400);
 
-      // Reject (revert) tracked modified+staged file back to HEAD
-      const reverted = await rejectFileDiff(dir, 'app.txt', { blockedRe: BLOCKED_RE });
-      expect(reverted).toMatchObject({ ok: true, discarded: true, removed: false });
+      // Reject (revert) tracked modified+staged file back to HEAD and trigger VS Code Undo
+      const reverted = await rejectFileDiff(dir, 'app.txt', {
+        blockedRe: BLOCKED_RE,
+        onSyncVsCodeEdit: async (action, rel) => {
+          vscCalls.push([action, rel]);
+          return true;
+        }
+      });
+      expect(reverted).toMatchObject({ ok: true, discarded: true, removed: false, vscodeSynced: true });
+      expect(vscCalls).toEqual([['accept', 'app.txt'], ['reject', 'app.txt']]);
       const afterRevertSummary = await getWorkspaceDiffs(dir, { blockedRe: BLOCKED_RE });
       expect(afterRevertSummary.files.some((f) => f.path === 'app.txt')).toBe(false);
 
       // Newly staged untracked file: reject unstages cleanly instead of failing checkout
       await approveFileDiff(dir, 'notes.txt', { blockedRe: BLOCKED_RE });
       const unstaged = await rejectFileDiff(dir, 'notes.txt', { blockedRe: BLOCKED_RE });
-      expect(unstaged).toMatchObject({ ok: true, discarded: true, untracked: true });
+      expect(unstaged).toMatchObject({ ok: true, discarded: true, untracked: true, vscodeSynced: false });
+
+      // If VS Code Undo deletes an untracked file first, reject still returns ok with removed: true
+      await writeFile(path.join(dir, 'notes-vsc.txt'), 'temp\n', 'utf8');
+      const vscDeleted = await rejectFileDiff(dir, 'notes-vsc.txt', {
+        blockedRe: BLOCKED_RE,
+        onSyncVsCodeEdit: async (action, rel) => {
+          expect(action).toBe('reject');
+          expect(rel).toBe('notes-vsc.txt');
+          await rm(path.join(dir, rel), { force: true });
+          return true;
+        }
+      });
+      expect(vscDeleted).toMatchObject({ ok: true, discarded: true, removed: true, vscodeSynced: true });
 
       // Reject untracked regular file removes it; untracked directory is refused (400)
       const removed = await rejectFileDiff(dir, 'notes.txt', { blockedRe: BLOCKED_RE });

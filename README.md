@@ -36,7 +36,7 @@ No cloud account, no telemetry, and no forced VS Code upgrade. Works with VS Cod
 <p align="center">
   <img src="docs/assets/screenshot-vscode-ext.png" alt="VSC Mobile ON in VS Code status bar (key hidden)" width="420" />
   <br />
-  <sub>VS Code status bar (<code>v0.4.0</code>): pairing key hidden outside the panel</sub>
+  <sub>VS Code status bar (<code>v0.4.1</code>): pairing key hidden outside the panel</sub>
 </p>
 
 ---
@@ -50,7 +50,7 @@ flowchart LR
     Phone["Android App (Capacitor + Preact)\nor Mobile Chrome (port 5173)"]
     Transport["USB (adb reverse) / Private LAN (debug)\nor Microsoft Dev Tunnel / Tailscale (wss://)"]
     Host["Node.js Host (host/server.mjs)\nSecurity Gate + Port 8765"]
-    Ext["VS Code Extension\ncompanion-ext (v0.4.0, 127.0.0.1)"]
+    Ext["VS Code Extension\ncompanion-ext (v0.4.1, 127.0.0.1)"]
     VSC["Desktop VS Code (>= 1.90)\nChat, Models & Terminal"]
     Alerts["Optional Local Alerts\nor ntfy Push (https://)"]
 
@@ -87,9 +87,9 @@ Read [SECURITY.md](SECURITY.md) (English) · [docs/SECURITY.md](docs/SECURITY.md
 
 ### Option A: GitHub Releases (pre-built)
 
-Download the latest signed release ([**`v0.4.0`**](https://github.com/CUM4R1NJ053/vsc-m/releases/tag/v0.4.0)) or browse all [**Releases**](https://github.com/CUM4R1NJ053/vsc-m/releases):
+Download the latest signed release ([**`v0.4.1`**](https://github.com/CUM4R1NJ053/vsc-m/releases/tag/v0.4.1)) or browse all [**Releases**](https://github.com/CUM4R1NJ053/vsc-m/releases):
 - `vsc-mobile-release.apk` *(signed APK; if upgrading from an older debug APK, uninstall the debug APK once first)*
-- `vsc-mobile-bridge-0.4.0.vsix` (install with `code --install-extension vsc-mobile-bridge-0.4.0.vsix --force`)
+- `vsc-mobile-bridge-0.4.1.vsix` (install with `code --install-extension vsc-mobile-bridge-0.4.1.vsix --force`)
 - `SHA256SUMS.txt` (verify checksums before installing)
 
 Signing certificate SHA-256 fingerprint: `2B:8B:25:24:54:FD:AE:56:99:4B:D5:BF:C7:BB:86:3A:37:F4:44:D3:A5:2F:CC:F1:33:11:D8:10:8A:30:FD:EF`
@@ -105,11 +105,11 @@ Then reload VS Code (`Ctrl+Shift+P` → `Developer: Reload Window`), click `VSC 
    npm install
    ```
 
-2. **Package and install the VS Code extension (`v0.4.0`):**
+2. **Package and install the VS Code extension (`v0.4.1`):**
    - **Cross-platform (Windows, macOS, Linux, Node 22+):**
      ```bash
      node scripts/package-vsix.mjs
-     code --install-extension "dist/vsc-mobile-bridge-0.4.0.vsix" --force
+     code --install-extension "dist/vsc-mobile-bridge-0.4.1.vsix" --force
      ```
    - **Windows PowerShell shortcut (packages + installs in one step):**
      ```powershell
@@ -150,7 +150,7 @@ Then reload VS Code (`Ctrl+Shift+P` → `Developer: Reload Window`), click `VSC 
 
 ## Project Status
 
-- ✅ **Ready & tested:** Unified **`v0.4.0`** release (app, host, Android `versionCode 2`, and VS Code extension enforced by `check:versions`), synced VS Code chat (pinned session + timestamp ranking + `/chat/new` sync) & model picker, **inline Chat action dock** (approve/reject commands, live task progress, and **`Changes (N)`** diff sheet right inside Chat), real Git diff viewer (`64 KB`, secret blocking, exact `+N`/`-N`, `git add` approve and 2-tap revert), live desktop activity over WebSocket (`chat/activityChanged` + `chat/backgroundWorkSet`), adaptive `Auto | Lite | Full` performance mode, `ES | EN` language switcher (key hidden from status bar), **signed Android release APK**, 2-way linked terminal, offline queue (never auto-sends), brute-force protection (`429`), Android local notifications (`@capacitor/local-notifications@8.3.2`) + optional `ntfy` push, full Markdown (clickable safe links, bullets/numbered lists, tables, italics, rules), cross-platform `.vsix` packager, `35/35` Vitest tests + E2E smoke test.
+- ✅ **Ready & tested:** Unified **`v0.4.1`** release (app, host, Android `versionCode 3`, and VS Code extension enforced by `check:versions`), synced VS Code chat (pinned session + timestamp ranking + `/chat/new` sync) & model picker, **inline Chat action dock** (approve/reject commands, live task progress, and **`Changes (N)`** diff sheet synced with VS Code **Keep / Undo**), real Git diff viewer (`64 KB`, secret blocking, exact `+N`/`-N`, `git add` + `chatEditing.acceptFile` and 2-tap revert + `chatEditing.discardFile`), live desktop activity over WebSocket (`chat/activityChanged` + `chat/backgroundWorkSet`), adaptive `Auto | Lite | Full` performance mode, `ES | EN` language switcher (key hidden from status bar), **signed Android release APK**, 2-way linked terminal, offline queue (never auto-sends), brute-force protection (`429`), Android local notifications (`@capacitor/local-notifications@8.3.2`) + optional `ntfy` push, full Markdown (clickable safe links, bullets/numbered lists, tables, italics, rules), cross-platform `.vsix` packager, `35/35` Vitest tests + E2E smoke test.
 - 🟡 **In progress:** Firebase push (`google-services.json` not configured), device compatibility matrix (tested on Android 13 so far).
 - 🔴 **Planned:** `AndroidKeyStore` + `BiometricPrompt` credential vault (permission reserved, not active yet), QR code pairing UI (`qrcode`/`jsqr` already installed), macOS/Linux `.sh` extension installer.
 
@@ -162,7 +162,7 @@ Then reload VS Code (`Ctrl+Shift+P` → `Developer: Reload Window`), click `VSC 
 | :--- | :--- |
 | `src/` | Preact + TypeScript mobile UI, AHP client, offline queue, local alerts, unit tests |
 | `host/` | Node.js AHP server (`server.mjs`), remote-control API (`remote-control.mjs`), security & E2E tests |
-| `companion-ext/` | VS Code extension (`local.vsc-mobile-bridge` `v0.4.0`) for 1-click lifecycle and loopback bridge |
+| `companion-ext/` | VS Code extension (`local.vsc-mobile-bridge` `v0.4.1`) for 1-click lifecycle and loopback bridge |
 | `android/` | Capacitor `8.7.1` Android project (`minSdk=29`, `targetSdk=36`, release loopback network config) |
 | `scripts/` | Cross-platform `.vsix` packager (`package-vsix.mjs`), PowerShell installer, SDK pin checker, setup helper |
 | `docs/` | Guides (`INSTALLATION`, `CONNECTIONS`, `ARCHITECTURE`, `SECURITY`, `TROUBLESHOOTING`, `ROADMAP`) and screenshots |

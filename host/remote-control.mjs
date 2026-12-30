@@ -284,7 +284,7 @@ export async function getFileDiff(
   };
 }
 
-export async function approveFileDiff(workspaceDir, relPath, { blockedRe } = {}) {
+export async function approveFileDiff(workspaceDir, relPath, { blockedRe, onSyncVsCodeEdit } = {}) {
   const target = resolveSafeWorkspacePath(workspaceDir, relPath, blockedRe);
   if (!target) {
     return { ok: false, status: 400, error: 'Ruta de archivo inválida.' };
@@ -297,15 +297,20 @@ export async function approveFileDiff(workspaceDir, relPath, { blockedRe } = {})
   if (!line) {
     return { ok: false, status: 404, error: 'No hay cambios pendientes para este archivo.' };
   }
+  // Tell VS Code Chat Editing Session to Keep the file first so any pending buffer flushes to disk before git add.
+  let vscodeSynced = false;
+  if (typeof onSyncVsCodeEdit === 'function') {
+    vscodeSynced = Boolean(await onSyncVsCodeEdit('accept', target.rel).catch(() => false));
+  }
   const addRes = await runGit(workspaceDir, ['add', '--', target.rel]);
   if (!addRes.ok) {
     return { ok: false, status: 400, error: addRes.stderr.trim() || 'No se pudo aprobar (stage) el cambio.' };
   }
   invalidateDiffCache(workspaceDir);
-  return { ok: true, path: target.rel, staged: true };
+  return { ok: true, path: target.rel, staged: true, vscodeSynced };
 }
 
-export async function rejectFileDiff(workspaceDir, relPath, { blockedRe } = {}) {
+export async function rejectFileDiff(workspaceDir, relPath, { blockedRe, onSyncVsCodeEdit } = {}) {
   const target = resolveSafeWorkspacePath(workspaceDir, relPath, blockedRe);
   if (!target) {
     return { ok: false, status: 400, error: 'Ruta de archivo inválida.' };
@@ -332,19 +337,57 @@ export async function rejectFileDiff(workspaceDir, relPath, { blockedRe } = {}) 
         error: 'Por seguridad solo se descartan archivos individuales; los directorios nuevos deben borrarse manualmente.'
       };
     }
+  }
+
+  // Tell VS Code Chat Editing Session to Undo the file first so its Keep/Undo bar clears cleanly.
+  let vscodeSynced = false;
+  if (typeof onSyncVsCodeEdit === 'function') {
+    vscodeSynced = Boolean(await onSyncVsCodeEdit('reject', target.rel).catch(() => false));
+  }
+
+  const afterVscRes = vscodeSynced
+    ? await runGit(workspaceDir, ['status', '--porcelain=v1', '--', target.rel])
+    : statusRes;
+  const afterLine = afterVscRes.stdout.split(/\r?\n/).find(Boolean) || '';
+  if (!afterLine) {
+    invalidateDiffCache(workspaceDir);
+    return {
+      ok: true,
+      path: target.rel,
+      discarded: true,
+      removed: !existsSync(target.full),
+      vscodeSynced
+    };
+  }
+  const afterXy = afterLine.slice(0, 2);
+
+  if (afterXy === '??') {
+    if (!existsSync(target.full)) {
+      invalidateDiffCache(workspaceDir);
+      return { ok: true, path: target.rel, discarded: true, removed: true, vscodeSynced };
+    }
+    const st = await lstat(target.full);
+    if (st.isSymbolicLink() || st.isDirectory()) {
+      return {
+        ok: false,
+        status: 400,
+        error: 'Por seguridad solo se descartan archivos individuales; los directorios nuevos deben borrarse manualmente.'
+      };
+    }
     await unlink(target.full);
     invalidateDiffCache(workspaceDir);
-    return { ok: true, path: target.rel, discarded: true, removed: true };
+    return { ok: true, path: target.rel, discarded: true, removed: true, vscodeSynced };
   }
 
   // Newly staged file with no HEAD entry yet: unstage instead of failing checkout.
-  if (xy[0] === 'A') {
+  if (afterXy[0] === 'A') {
     const resetRes = await runGit(workspaceDir, ['reset', 'HEAD', '--', target.rel]);
     if (!resetRes.ok) {
       return { ok: false, status: 400, error: resetRes.stderr.trim() || 'No se pudo quitar de stage el archivo nuevo.' };
     }
+    const stillExists = existsSync(target.full);
     invalidateDiffCache(workspaceDir);
-    return { ok: true, path: target.rel, discarded: true, removed: false, untracked: true };
+    return { ok: true, path: target.rel, discarded: true, removed: !stillExists, untracked: stillExists, vscodeSynced };
   }
 
   const checkoutRes = await runGit(workspaceDir, ['checkout', 'HEAD', '--', target.rel]);
@@ -356,7 +399,7 @@ export async function rejectFileDiff(workspaceDir, relPath, { blockedRe } = {}) 
     };
   }
   invalidateDiffCache(workspaceDir);
-  return { ok: true, path: target.rel, discarded: true, removed: false };
+  return { ok: true, path: target.rel, discarded: true, removed: false, vscodeSynced };
 }
 
 function normalizeNtfyUrl(raw) {
@@ -821,6 +864,7 @@ export async function handleRemoteApi({
   alerts,
   onForwardComment,
   onNewVsCodeChat,
+  onSyncVsCodeEdit,
   extraOverview
 }) {
   try {
@@ -867,14 +911,14 @@ export async function handleRemoteApi({
 
     if (req.method === 'POST' && urlPath === '/api/diffs/approve') {
       const body = await readJsonBody(req);
-      const result = await approveFileDiff(workspaceDir, body.path || '', { blockedRe });
+      const result = await approveFileDiff(workspaceDir, body.path || '', { blockedRe, onSyncVsCodeEdit });
       sendJson(res, result.ok ? 200 : (result.status || 400), result);
       return true;
     }
 
     if (req.method === 'POST' && urlPath === '/api/diffs/reject') {
       const body = await readJsonBody(req);
-      const result = await rejectFileDiff(workspaceDir, body.path || '', { blockedRe });
+      const result = await rejectFileDiff(workspaceDir, body.path || '', { blockedRe, onSyncVsCodeEdit });
       sendJson(res, result.ok ? 200 : (result.status || 400), result);
       return true;
     }
