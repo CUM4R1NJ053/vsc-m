@@ -10,14 +10,14 @@ Estado actual del proyecto, separando qué ya funciona, qué está en curso y qu
 - **Listo:**
   - Cliente Preact + Vite + TypeScript + Capacitor `8.7.1` (`minSdkVersion=29`, `targetSdkVersion=36`).
   - Host AHP Node 22 (`host/server.mjs`) con clave fija de **8 dígitos** (`.vsc-bridge/host-auth.json`, `--rotate-key`), `AHP_HOST_BIND` opt-in para LAN y `AHP_ALLOWED_ORIGINS`.
-  - Extensión puente `companion-ext/` `v0.3.4` con control a 1 click (`ON / PARCIAL / OFF`), URL USB/LAN visibles, toggle `allowLan`, cambio de idioma (`auto`/`es`/`en`), auto-inicio y espejo de terminal (`shellIntegration` + `Start-Transcript`).
+  - Extensión puente `companion-ext/` `v0.3.5` con control a 1 click (`ON / PARCIAL / OFF`), clave oculta fuera del panel (solo visible al abrir el menú o estado), URL USB/LAN, toggle `allowLan`, cambio de idioma (`auto`/`es`/`en`), auto-inicio y espejo de terminal (`shellIntegration` + `Start-Transcript`).
   - Cambio de idioma `ES | EN` en la app móvil (`src/i18n.ts`).
   - Conexión inalámbrica directa por **red local / LAN** sin cable USB ni ADB (probada en vivo en Infinix X6525 Android 13).
   - CI principal `.github/workflows/ci.yml` en verde generando `app-debug.apk`, `app-release-unsigned.apk` y `vsc-mobile-bridge-vsix` con pruebas unitarias/seguridad (`Vitest`) y suite E2E WebSocket (Linux + Windows).
   - Workflow `.github/workflows/release.yml` para tags `v*` (`.apk`, `.vsix`, `SHA256SUMS.txt` y borrador de GitHub Release).
   - `scripts/package-vsix.mjs` (pure ESM multiplataforma, sin dependencias) y `scripts/pack-extension.ps1` (PowerShell 5.1) con lectura dinámica de versión e incluyendo `README.md` y `LICENSE.txt`.
 - **Por cerrar:**
-  - Unificar (o documentar por separado) las versiones entre `package.json` (`0.1.0`), `android/app/build.gradle` (`versionName "1.0"`), `companion-ext/package.json` (`0.3.4`) y la etiqueta visual (`VSC-V1.0.0`).
+  - Unificar (o documentar por separado) las versiones entre `package.json` (`0.1.0`), `android/app/build.gradle` (`versionName "1.0"`), `companion-ext/package.json` (`0.3.5`) y la etiqueta visual (`VSC-V1.0.0`).
 
 ### Fase 2: Experiencia móvil completa y primer APK firmado (`v0.1.0`) *(En curso)*
 - **Listo:**

@@ -44,7 +44,7 @@ flowchart LR
     Phone["Android App (Capacitor + Preact)\nor Mobile Chrome (port 5173)"]
     Transport["USB (adb reverse) / Private LAN (debug)\nor Microsoft Dev Tunnel / Tailscale (wss://)"]
     Host["Node.js Host (host/server.mjs)\nSecurity Gate + Port 8765"]
-    Ext["VS Code Extension\ncompanion-ext (v0.3.4, 127.0.0.1)"]
+    Ext["VS Code Extension\ncompanion-ext (v0.3.5, 127.0.0.1)"]
     VSC["Desktop VS Code (>= 1.90)\nChat, Models & Terminal"]
     Alerts["Optional Local Alerts\nor ntfy Push (https://)"]
 
@@ -86,7 +86,7 @@ Download the latest pre-release ([**`v0.1.0-beta.2`**](https://github.com/CUM4R1
 - `vsc-mobile-bridge-0.3.4.vsix` (install with `code --install-extension vsc-mobile-bridge-0.3.4.vsix --force`)
 - `SHA256SUMS.txt` (verify checksums before installing)
 
-Then reload VS Code (`Ctrl+Shift+P` → `Developer: Reload Window`) and connect using the 8-digit key shown in the VS Code status bar.
+Then reload VS Code (`Ctrl+Shift+P` → `Developer: Reload Window`), click `VSC Mobile: ON` in the status bar to view/copy the 8-digit key, and connect.
 
 ### Option B: Build from Source (USB / Dev Mode)
 
@@ -97,11 +97,11 @@ Then reload VS Code (`Ctrl+Shift+P` → `Developer: Reload Window`) and connect 
    npm install
    ```
 
-2. **Package and install the VS Code extension (`v0.3.4`):**
+2. **Package and install the VS Code extension (`v0.3.5`):**
    - **Cross-platform (Windows, macOS, Linux, Node 22+):**
      ```bash
      node scripts/package-vsix.mjs
-     code --install-extension "dist/vsc-mobile-bridge-0.3.4.vsix" --force
+     code --install-extension "dist/vsc-mobile-bridge-0.3.5.vsix" --force
      ```
    - **Windows PowerShell shortcut (packages + installs in one step):**
      ```powershell
@@ -123,7 +123,7 @@ Then reload VS Code (`Ctrl+Shift+P` → `Developer: Reload Window`) and connect 
    ```
    - **Web / Dev flow (no APK needed):** open `http://127.0.0.1:5173/` in Chrome on Android.
    - **Native Android APK flow (Capacitor):** install the APK from CI / Releases (only `tcp:8765` is required because the web bundle is embedded inside the APK).
-   - Paste the **8-digit key** shown in the VS Code status bar (`VSC Mobile: ON`) and tap **Connect**.
+   - Click **`VSC Mobile: ON`** in the VS Code status bar to view/copy the **8-digit key** (hidden from the bar itself), paste it into the app, and tap **Connect**.
 
 ---
 
@@ -142,7 +142,7 @@ Then reload VS Code (`Ctrl+Shift+P` → `Developer: Reload Window`) and connect 
 
 ## Project Status
 
-- ✅ **Ready & tested:** Synced VS Code chat (pinned session + `/chat/new` sync) & model picker, **inline Chat action dock** (approve/reject commands, live task progress, and **`Changes (N)`** diff sheet right inside Chat), real Git diff viewer (`64 KB`, secret blocking, exact `+N`/`-N`, `git add` approve and 2-tap revert), cleaned & deduplicated agent activity steps (`fs.watch`), adaptive `Auto | Lite | Full` performance mode, `ES | EN` language switcher (app + VS Code extension `v0.3.4`), 2-way linked terminal, offline queue (never auto-sends), brute-force protection (`429`), Android local notifications (`@capacitor/local-notifications@8.3.2`) + optional `ntfy` push, Markdown tables/italics/rules, cross-platform `.vsix` packager, `31/31` Vitest tests + E2E smoke test.
+- ✅ **Ready & tested:** Synced VS Code chat (pinned session + `/chat/new` sync) & model picker, **inline Chat action dock** (approve/reject commands, live task progress, and **`Changes (N)`** diff sheet right inside Chat), real Git diff viewer (`64 KB`, secret blocking, exact `+N`/`-N`, `git add` approve and 2-tap revert), cleaned & deduplicated agent activity steps (`fs.watch`), adaptive `Auto | Lite | Full` performance mode, `ES | EN` language switcher (app + VS Code extension `v0.3.5`, key hidden from status bar), 2-way linked terminal, offline queue (never auto-sends), brute-force protection (`429`), Android local notifications (`@capacitor/local-notifications@8.3.2`) + optional `ntfy` push, Markdown tables/italics/rules, cross-platform `.vsix` packager, `31/31` Vitest tests + E2E smoke test.
 - 🟡 **In progress:** First signed GitHub Release (`release.yml` ready; awaiting repository keystore secrets), Firebase push (`google-services.json` not configured), device compatibility matrix (tested on Android 13 so far).
 - 🔴 **Planned:** `AndroidKeyStore` + `BiometricPrompt` credential vault (permission reserved, not active yet), QR code pairing UI (`qrcode`/`jsqr` already installed), macOS/Linux `.sh` extension installer.
 
@@ -154,7 +154,7 @@ Then reload VS Code (`Ctrl+Shift+P` → `Developer: Reload Window`) and connect 
 | :--- | :--- |
 | `src/` | Preact + TypeScript mobile UI, AHP client, offline queue, local alerts, unit tests |
 | `host/` | Node.js AHP server (`server.mjs`), remote-control API (`remote-control.mjs`), security & E2E tests |
-| `companion-ext/` | VS Code extension (`local.vsc-mobile-bridge` `v0.3.4`) for 1-click lifecycle and loopback bridge |
+| `companion-ext/` | VS Code extension (`local.vsc-mobile-bridge` `v0.3.5`) for 1-click lifecycle and loopback bridge |
 | `android/` | Capacitor `8.7.1` Android project (`minSdk=29`, `targetSdk=36`, release loopback network config) |
 | `scripts/` | Cross-platform `.vsix` packager (`package-vsix.mjs`), PowerShell installer, SDK pin checker, setup helper |
 | `docs/` | Guides (`INSTALLATION`, `CONNECTIONS`, `ARCHITECTURE`, `SECURITY`, `TROUBLESHOOTING`, `ROADMAP`) and screenshots |

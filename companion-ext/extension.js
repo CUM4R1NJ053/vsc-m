@@ -11,9 +11,9 @@ const { spawn } = require('node:child_process');
 
 const EXT_VERSION = (() => {
   try {
-    return JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version || '0.3.4';
+    return JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version || '0.3.5';
   } catch {
-    return '0.3.4';
+    return '0.3.5';
   }
 })();
 const HOST_PORT = 8765;
@@ -33,7 +33,7 @@ const STRINGS = {
     tooltipTitle: 'VSC Mobile v{ver} (click para panel de control)',
     tooltipLanUrl: 'URL Red (LAN): {url}',
     tooltipLanOff: 'Modo Red (LAN): OFF',
-    tooltipKey: 'Clave: {key}',
+    tooltipKeyHidden: 'Clave: oculta (click para ver o copiar)',
     tooltipBridge: 'Puente VS Code: {state}',
     tooltipHost: 'Host AHP ({port}): {state}',
     tooltipWeb: 'Web App ({port}): {state}',
@@ -126,7 +126,7 @@ const STRINGS = {
     tooltipTitle: 'VSC Mobile v{ver} (click for control panel)',
     tooltipLanUrl: 'LAN URL: {url}',
     tooltipLanOff: 'LAN mode: OFF',
-    tooltipKey: 'Key: {key}',
+    tooltipKeyHidden: 'Key: hidden (click to view or copy)',
     tooltipBridge: 'VS Code bridge: {state}',
     tooltipHost: 'AHP Host ({port}): {state}',
     tooltipWeb: 'Web App ({port}): {state}',
@@ -1018,17 +1018,16 @@ async function refreshStatusBar() {
   const allOn = st.bridgeUp && st.hostUp && st.devUp;
   const anyOn = st.bridgeUp || st.hostUp || st.devUp;
 
-  const keySuffix = auth?.token ? ` · ${t('keyLabel')}: ${auth.token}` : '';
   if (allOn) {
-    statusBar.text = `$(broadcast) VSC Mobile: ON${keySuffix}`;
+    statusBar.text = '$(broadcast) VSC Mobile: ON';
     statusBar.backgroundColor = undefined;
     statusBar.color = new vscode.ThemeColor('testing.iconPassed');
   } else if (anyOn) {
-    statusBar.text = `$(warning) VSC Mobile: ${t('statusPartial')}${keySuffix}`;
+    statusBar.text = `$(warning) VSC Mobile: ${t('statusPartial')}`;
     statusBar.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
     statusBar.color = undefined;
   } else {
-    statusBar.text = `$(circle-slash) VSC Mobile: OFF${keySuffix}`;
+    statusBar.text = '$(circle-slash) VSC Mobile: OFF';
     statusBar.backgroundColor = undefined;
     statusBar.color = undefined;
   }
@@ -1040,7 +1039,7 @@ async function refreshStatusBar() {
     `URL USB: ${HOST_WS_URL}`,
     lanUrl ? t('tooltipLanUrl', { url: lanUrl }) : t('tooltipLanOff'),
     `URL Web: ${DEV_WEB_URL}`,
-    auth?.token ? t('tooltipKey', { key: auth.token }) : t('noKeyYet'),
+    auth?.token ? t('tooltipKeyHidden') : t('noKeyYet'),
     t('tooltipBridge', { state: st.bridgeUp ? 'ON' : 'OFF' }),
     t('tooltipHost', { port: HOST_PORT, state: st.hostUp ? (st.hostManaged ? 'ON' : t('tooltipExternal')) : 'OFF' }),
     t('tooltipWeb', { port: DEV_PORT, state: st.devUp ? (st.devManaged ? 'ON' : t('tooltipExternal')) : 'OFF' }),
@@ -1515,7 +1514,7 @@ async function openControlMenu() {
   ];
 
   const picked = await vscode.window.showQuickPick(items, {
-    title: `VSC Mobile v${EXT_VERSION}${auth?.token ? ` · ${t('keyLabel')}: ${auth.token}` : ''} · ${allowLan && lanUrl ? lanUrl : HOST_WS_URL}`,
+    title: `VSC Mobile v${EXT_VERSION} · ${allowLan && lanUrl ? lanUrl : HOST_WS_URL}`,
     placeHolder: t('menuPlaceholder', {
       b: st.bridgeUp ? 'ON' : 'OFF',
       hp: HOST_PORT,

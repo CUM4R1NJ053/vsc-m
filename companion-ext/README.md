@@ -1,6 +1,6 @@
 # VSC Mobile Bridge (Extensión de VS Code)
 
-Extensión local (`local.vsc-mobile-bridge` **`v0.3.4`**) que conecta **VS Code (`>= 1.90.0`)** con **VSC Mobile** en Android (`10–16+`), sin modificar ni obligar a actualizar VS Code (probada en **`1.108.2`** sobre Windows 10 LTSB).
+Extensión local (`local.vsc-mobile-bridge` **`v0.3.5`**) que conecta **VS Code (`>= 1.90.0`)** con **VSC Mobile** en Android (`10–16+`), sin modificar ni obligar a actualizar VS Code (probada en **`1.108.2`** sobre Windows 10 LTSB).
 
 ---
 
@@ -12,7 +12,7 @@ Extensión local (`local.vsc-mobile-bridge` **`v0.3.4`**) que conecta **VS Code 
      - Host AHP (`host/server.mjs` en `127.0.0.1:8765`).
      - Interfaz web Vite (`127.0.0.1:5173`).
      - Servidor `adb` y túneles `adb reverse` (`5173` y `8765`, con reintentos USB).
-   - **URL, estado y clave fija (8 dígitos):** muestra la clave directamente en la barra inferior (`VSC Mobile: ON · Clave: <8 dígitos>`), en el título del panel, en el *tooltip* y en la notificación, junto con `URL USB` (`ws://127.0.0.1:8765`) y `URL Red (sin cable)` (`ws://<tu-ip-lan>:8765` cuando activas `allowLan`), con copia a 1 click y rotación.
+   - **URL, estado y clave fija (8 dígitos):** la barra inferior muestra solo el estado (`VSC Mobile: ON` / `PARCIAL` / `OFF`) y el *tooltip* indica que la clave está oculta para no exponerla en pantalla ni en capturas. La clave se ve únicamente **dentro** del panel al hacer click (fila `Clave` y diálogo **`Ver estado, URL y clave`**), junto con `URL USB` (`ws://127.0.0.1:8765`) y `URL Red (sin cable)` (`ws://<tu-ip-lan>:8765` cuando activas `allowLan`), con copia a 1 click y rotación.
    - **Modo Red local (LAN, sin cable ni ADB):** toggle **`Modo Red local (LAN)`** (`vscMobileBridge.allowLan`, desactivado por defecto) que inicia `host/server.mjs` con `AHP_HOST_BIND=0.0.0.0`.
    - **Auto-inicio opcional:** configurable con `vscMobileBridge.autoStart` (activado por defecto).
 2. **Puente de chat y modelos con VS Code:**
@@ -39,11 +39,11 @@ Extensión local (`local.vsc-mobile-bridge` **`v0.3.4`**) que conecta **VS Code 
 
 ## Instalación (desde la raíz de `vsc-m`)
 
-**Multiplataforma (Node 22+, genera `dist/vsc-mobile-bridge-0.3.4.vsix`):**
+**Multiplataforma (Node 22+, genera `dist/vsc-mobile-bridge-0.3.5.vsix`):**
 
 ```bash
 npm run package:vsix
-code --install-extension "dist/vsc-mobile-bridge-0.3.4.vsix" --force
+code --install-extension "dist/vsc-mobile-bridge-0.3.5.vsix" --force
 ```
 
 **Windows (PowerShell, empaqueta e instala en un solo comando):**
@@ -52,7 +52,7 @@ code --install-extension "dist/vsc-mobile-bridge-0.3.4.vsix" --force
 .\scripts\pack-extension.ps1 -Install -Force
 ```
 
-El script PowerShell genera `%TEMP%\vsc-mobile-bridge-0.3.4.vsix` (lee la versión automáticamente desde `package.json`). Ambos empaquetadores incluyen `README.md` y `LICENSE.txt`.
+El script PowerShell genera `%TEMP%\vsc-mobile-bridge-0.3.5.vsix` (lee la versión automáticamente desde `package.json`). Ambos empaquetadores incluyen `README.md` y `LICENSE.txt`.
 
 Después de instalar, recarga VS Code una vez: **`Ctrl+Shift+P` → `Developer: Reload Window`**.
 
@@ -93,7 +93,7 @@ Además, el menú de la barra inferior incluye acciones para **Rotar clave fija*
 ## Archivos
 
 - `extension.js`: lógica de la extensión, servidor loopback, traducciones ES/EN y gestión de procesos.
-- `package.json`: manifiesto (`local.vsc-mobile-bridge` `0.3.4`), comandos y ajustes.
+- `package.json`: manifiesto (`local.vsc-mobile-bridge` `0.3.5`), comandos y ajustes.
 - `README.md`: este documento.
 
 Para la guía completa de la app móvil, conexión sin USB y arquitectura general, consulta el [README principal](../README.md).

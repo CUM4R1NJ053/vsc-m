@@ -49,7 +49,7 @@ cd vsc-m
 npm install
 ```
 
-### Paso 2: Instalar la extensión de VS Code (`v0.3.4`)
+### Paso 2: Instalar la extensión de VS Code (`v0.3.5`)
 
 En **Windows (PowerShell)**, desde la raíz del proyecto:
 
@@ -71,7 +71,7 @@ La extensión se auto-inicia con VS Code (`vscMobileBridge.autoStart: true`) y m
 2. En VS Code, haz click en **`VSC Mobile: ON`** en la barra inferior:
    - Si algún servicio está en `OFF`, pulsa **`Encender todo`**.
    - Si el túnel USB no estaba listo cuando conectaste el cable, pulsa **`Reaplicar túneles USB (adb reverse)`**.
-   - Verás arriba la **URL** (`ws://127.0.0.1:8765`) y la **clave de 8 dígitos**; haz click en cualquiera para copiarla.
+   - Dentro del panel verás la **URL** (`ws://127.0.0.1:8765`) y la **clave de 8 dígitos** (oculta fuera del panel para protegerla en pantalla y capturas); haz click en cualquiera para copiarla.
 3. En tu teléfono abre **`http://127.0.0.1:5173/`** (o el APK debug).
 4. Pega la URL (si cambiaste de USB a Wi-Fi/Tailscale) y la **clave de 8 dígitos**, deja marcada **`Recordar este dispositivo (auto-conectar al abrir)`** y pulsa **Conectar**.
 5. La barra superior del teléfono mostrará **`VSC-V1.0.0 (<tu versión de VS Code>)`**.
@@ -119,7 +119,7 @@ adb reverse tcp:8765 tcp:8765
 | `npm test` | Corre las pruebas unitarias, i18n y de seguridad con Vitest |
 | `npm run test:e2e` | Corre la suite E2E WebSocket (`host/e2e-smoke.mjs`) en carpetas temporales aisladas |
 | `npm run build` | Compila la app web de producción en `dist/` (`es2020`, `chrome77`) |
-| `npm run package:vsix` | Genera `dist/vsc-mobile-bridge-0.3.4.vsix` en Node 22+ sin dependencias externas |
+| `npm run package:vsix` | Genera `dist/vsc-mobile-bridge-0.3.5.vsix` en Node 22+ sin dependencias externas |
 | `npm run check:android` | Verifica que `android/variables.gradle` conserve `minSdkVersion=29` y `targetSdkVersion=36` |
 | `npm run cap:sync` | Ejecuta `cap sync android` (usar `CAP_ENV=dev` para dev loopback/LAN) |
 

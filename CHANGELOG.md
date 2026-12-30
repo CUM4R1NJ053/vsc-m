@@ -5,6 +5,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security
+- **VS Code extension `0.3.5`:** hid the 8-digit pairing key from passive UI (`statusBar.text`, hover `tooltip`, and QuickPick header `title`). The status bar now shows only `VSC Mobile: ON / PARCIAL / OFF` and the tooltip displays `Key: hidden (click to view or copy)`; the key remains accessible inside the opened control menu (`Clave` / `Key` row and `View status, URL, and key` notification).
+
 ## [0.1.0-beta.2] - 2026-12-30
 
 > Companion VS Code extension version: `0.3.4`. Android `versionName "1.0"` / `versionCode 1` (debug APK pre-release until permanent release signing secrets are configured).
