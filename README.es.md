@@ -21,13 +21,17 @@ Sin cuentas en la nube, sin telemetría y sin obligarte a actualizar VS Code. Fu
   <img src="docs/assets/demo.gif" alt="Demo de VSC Mobile" width="320" />
 </p>
 
-| Conexión | Chat + aviso | Cambios (Git Diff) | Aprobar comandos |
+| Conexión (`ES \| EN`) | Aprobación en Chat | Hoja de Cambios en Chat | Pasos del agente |
 | :---: | :---: | :---: | :---: |
-| ![Conexión](docs/assets/screenshot-connect.png) | ![Chat](docs/assets/screenshot-chat.png) | ![Cambios](docs/assets/screenshot-diffs.png) | ![Aprobaciones](docs/assets/screenshot-agents.png) |
+| ![Conexión](docs/assets/screenshot-connect.png) | ![Chat](docs/assets/screenshot-chat.png) | ![Cambios](docs/assets/screenshot-diffs.png) | ![Actividad del agente](docs/assets/screenshot-chat-activity.png) |
 
-| Ejecutado + avance | Terminal enlazada | Actividad + alertas | Selector de modelos |
+| Diff verde (`+2`) | Diff aprobado (`git add`) | Modo adaptativo + `ES \| EN` | Terminal enlazada |
 | :---: | :---: | :---: | :---: |
-| ![Aprobado](docs/assets/screenshot-approved.png) | ![Terminal](docs/assets/screenshot-terminal.png) | ![Actividad](docs/assets/screenshot-activity.png) | ![Modelos](docs/assets/screenshot-models.png) |
+| ![Revisar Diff](docs/assets/screenshot-diff-review.png) | ![Diff aprobado](docs/assets/screenshot-diff-approved.png) | ![Actividad](docs/assets/screenshot-activity.png) | ![Terminal](docs/assets/screenshot-terminal.png) |
+
+| Historial de aprobaciones | Salida ejecutada | Cajón (`ES \| EN`) | Selector de modelos |
+| :---: | :---: | :---: | :---: |
+| ![Aprobaciones](docs/assets/screenshot-agents.png) | ![Aprobado](docs/assets/screenshot-approved.png) | ![Cajón](docs/assets/screenshot-drawer.png) | ![Modelos](docs/assets/screenshot-models.png) |
 
 ---
 
@@ -51,7 +55,7 @@ flowchart LR
     Host -.-> Alerts
 ```
 
-Stack: Preact `10.29.8`, Vite `8.4.5`, TypeScript `5.9.3`, Capacitor `8.7.1` y Node.js `>= 22.12.0`. La interfaz permite cambiar entre **español e inglés** (botón `ES | EN` en la app y ajuste `vscMobileBridge.language` en la extensión).
+Stack: Preact `10.29.8`, Vite `8.4.5`, TypeScript `5.9.3`, Capacitor `8.7.1` y Node.js `>= 22.12.0`. La interfaz permite cambiar entre **español e inglés** (botón `ES | EN` en la app y ajuste `vscMobileBridge.language` en la extensión) e incluye **modo de rendimiento adaptativo** (`Auto | Ligero | Completo`) para fluidez en gama baja y más detalle en equipos potentes.
 
 ---
 
@@ -138,7 +142,7 @@ Recarga VS Code (`Ctrl+Shift+P` → `Developer: Reload Window`) y conéctate con
 
 ## Estado del proyecto
 
-- ✅ **Listo y probado:** chat sincronizado y selector de modelos de VS Code, visor de diffs reales de Git (`64 KB`, bloqueo de secretos), aprobaciones manuales de comandos (`Aprobar`/`Rechazar` con nivel de riesgo), avance en vivo y planes comentables, terminal enlazada 2 vías, cola offline (sin auto-envío), anti-fuerza bruta (`429`), notificaciones locales Android (`@capacitor/local-notifications@8.3.2`) + push opcional `ntfy`, empaquetador `.vsix` multiplataforma, `22/22` tests Vitest + E2E.
+- ✅ **Listo y probado:** chat sincronizado de VS Code (sesión fijada + `/chat/new`) y selector de modelos, **dock de acciones dentro del Chat** (aprobar/rechazar comandos, barra de progreso activa y hoja **`Cambios (N)`** sin cambiar de pestaña), visor de diffs reales de Git (`64 KB`, bloqueo de secretos, `+N`/`-N` exacto, aprobar con `git add` y revertir en 2 toques), pasos del agente limpios y deduplicados (`fs.watch`), modo adaptativo `Auto | Ligero | Completo`, cambio de idioma `ES | EN` (app + extensión `v0.3.4`), terminal enlazada 2 vías, cola offline (sin auto-envío), anti-fuerza bruta (`429`), notificaciones locales Android (`@capacitor/local-notifications@8.3.2`) + push opcional `ntfy`, tablas/itálica/separadores Markdown, empaquetador `.vsix` multiplataforma, `31/31` tests Vitest + E2E.
 - 🟡 **En desarrollo:** primer GitHub Release firmado (`release.yml` listo; pendiente configurar secrets del keystore), push Firebase (`google-services.json` no configurado), matriz ampliada de dispositivos (probado en Android 13).
 - 🔴 **Por hacer:** bóveda de credenciales con `AndroidKeyStore` + `BiometricPrompt` (permiso reservado, aún sin usar), UI de emparejamiento por QR (`qrcode`/`jsqr` ya instalados), script instalador `.sh` para macOS/Linux.
 

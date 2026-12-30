@@ -21,13 +21,17 @@ No cloud account, no telemetry, and no forced VS Code upgrade. Works with VS Cod
   <img src="docs/assets/demo.gif" alt="VSC Mobile Demo Walkthrough" width="320" />
 </p>
 
-| Connect | Synced Chat + Alert | Git Diff Review | Command Approvals |
+| Connect (`ES \| EN`) | Inline Approval in Chat | Live Progress in Chat | Agent Activity Steps |
 | :---: | :---: | :---: | :---: |
-| ![Connect](docs/assets/screenshot-connect.png) | ![Chat](docs/assets/screenshot-chat.png) | ![Diffs](docs/assets/screenshot-diffs.png) | ![Approvals](docs/assets/screenshot-agents.png) |
+| ![Connect](docs/assets/screenshot-connect.png) | ![Chat](docs/assets/screenshot-chat.png) | ![Diffs](docs/assets/screenshot-diffs.png) | ![Activity Steps](docs/assets/screenshot-chat-activity.png) |
 
-| Executed + Live Progress | Linked Terminal | Activity + Alerts | Model Picker |
+| Green Diff (`+2`) | Diff Approved (`git add`) | Adaptive Mode + `ES \| EN` | Linked Terminal |
 | :---: | :---: | :---: | :---: |
-| ![Approved](docs/assets/screenshot-approved.png) | ![Terminal](docs/assets/screenshot-terminal.png) | ![Activity](docs/assets/screenshot-activity.png) | ![Models](docs/assets/screenshot-models.png) |
+| ![Diff Review](docs/assets/screenshot-diff-review.png) | ![Diff Approved](docs/assets/screenshot-diff-approved.png) | ![Activity](docs/assets/screenshot-activity.png) | ![Terminal](docs/assets/screenshot-terminal.png) |
+
+| Approvals History | Executed Output | Drawer (`ES \| EN`) | Model Picker |
+| :---: | :---: | :---: | :---: |
+| ![Approvals](docs/assets/screenshot-agents.png) | ![Approved](docs/assets/screenshot-approved.png) | ![Drawer](docs/assets/screenshot-drawer.png) | ![Models](docs/assets/screenshot-models.png) |
 
 ---
 
@@ -51,7 +55,7 @@ flowchart LR
     Host -.-> Alerts
 ```
 
-Stack: Preact `10.29.8`, Vite `8.4.5`, TypeScript `5.9.3`, Capacitor `8.7.1`, and Node.js `>= 22.12.0`. The UI supports **English and Spanish** (`ES | EN` toggle in the app and `vscMobileBridge.language` in the VS Code extension).
+Stack: Preact `10.29.8`, Vite `8.4.5`, TypeScript `5.9.3`, Capacitor `8.7.1`, and Node.js `>= 22.12.0`. The UI supports **English and Spanish** (`ES | EN` toggle in the app and `vscMobileBridge.language` in the VS Code extension) and **adaptive performance** (`Auto | Lite | Full`) so budget Android phones stay responsive while capable phones get faster polling and expanded live steps.
 
 ---
 
@@ -138,7 +142,7 @@ Then reload VS Code (`Ctrl+Shift+P` → `Developer: Reload Window`) and connect 
 
 ## Project Status
 
-- ✅ **Ready & tested:** Synced VS Code chat & model picker, real Git diff viewer (`64 KB`, secret blocking), human-in-the-loop command approvals (`Approve`/`Reject` + risk tags), live task progress & commentable plans, 2-way linked terminal, offline queue (never auto-sends), brute-force protection (`429`), Android local notifications (`@capacitor/local-notifications@8.3.2`) + optional `ntfy` push, cross-platform `.vsix` packager, `22/22` Vitest tests + E2E smoke test.
+- ✅ **Ready & tested:** Synced VS Code chat (pinned session + `/chat/new` sync) & model picker, **inline Chat action dock** (approve/reject commands, live task progress, and **`Changes (N)`** diff sheet right inside Chat), real Git diff viewer (`64 KB`, secret blocking, exact `+N`/`-N`, `git add` approve and 2-tap revert), cleaned & deduplicated agent activity steps (`fs.watch`), adaptive `Auto | Lite | Full` performance mode, `ES | EN` language switcher (app + VS Code extension `v0.3.4`), 2-way linked terminal, offline queue (never auto-sends), brute-force protection (`429`), Android local notifications (`@capacitor/local-notifications@8.3.2`) + optional `ntfy` push, Markdown tables/italics/rules, cross-platform `.vsix` packager, `31/31` Vitest tests + E2E smoke test.
 - 🟡 **In progress:** First signed GitHub Release (`release.yml` ready; awaiting repository keystore secrets), Firebase push (`google-services.json` not configured), device compatibility matrix (tested on Android 13 so far).
 - 🔴 **Planned:** `AndroidKeyStore` + `BiometricPrompt` credential vault (permission reserved, not active yet), QR code pairing UI (`qrcode`/`jsqr` already installed), macOS/Linux `.sh` extension installer.
 

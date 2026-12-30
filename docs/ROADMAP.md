@@ -21,7 +21,10 @@ Estado actual del proyecto, separando qué ya funciona, qué está en curso y qu
 
 ### Fase 2: Experiencia móvil completa y primer APK firmado (`v0.1.0`) *(En curso)*
 - **Listo:**
-  - Revisión de cambios reales (`git status` + `git diff` acotado a `64 KB`, respetando bloqueo de `.env`/llaves) en `Archivos → Cambios` con botón `Pedir ajuste`.
+  - Revisión de cambios reales (`git status` + `git diff` acotado a `64 KB`, `+N`/`-N` exacto, bloqueo de `.env`/llaves), **`✓ Aprobar cambio` (`git add`)** y **`Descartar` (revertir o quitar de stage con confirmación en 2 toques)**, accesible también desde la hoja **`Cambios (N)`** dentro del Chat.
+  - Dock inline en Chat para aprobar/rechazar comandos y ver el progreso activo sin cambiar de pestaña.
+  - Pasos del agente en vivo (`fs.watch` + limpieza de enlaces y deduplicación en `host/server.mjs`), fijado de sesión `sessionId` y sincronización de `/chat/new` con VS Code.
+  - Modo de rendimiento adaptativo **`Auto | Ligero | Completo`** (`src/perf.ts`) para gama baja y dispositivos potentes.
   - Flujo de aprobación manual de comandos (`low`/`medium`/`high`, `cwd`, aprobar/rechazar, historial con `exitCode` y salida).
   - Panel de avance en vivo y planes (barra de progreso, pasos numerados y comentarios con reenvío opcional a VS Code).
   - Alertas de solo 2 eventos (`Tarea terminada` / `Necesito tu ayuda`) con `@capacitor/local-notifications@8.3.2` y push opcional `$0` vía `ntfy`.

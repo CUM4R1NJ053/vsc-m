@@ -78,14 +78,14 @@ La extensión se auto-inicia con VS Code (`vscMobileBridge.autoStart: true`) y m
 
 ### Paso 4: Uso inicial de las 5 pestañas
 
-- **Chat:** selecciona un modo/modelo tocando el chip inferior.
-  - **`VS Code (sincronizado)`** reutiliza el mismo chat abierto en VS Code y refleja mensajes en ambos lados (`En ambos · VS Code` / `Desde VS Code (PC)`).
+- **Chat:** selecciona un modo/modelo tocando el chip inferior. Cuando hay pendientes, puedes **aprobar/rechazar comandos**, ver la **barra de progreso** y abrir la hoja **`Cambios (N)`** (visor verde/rojo con **`✓ Aprobar cambio`**, **`Descartar`** y **`Pedir ajuste`**) sin salir del Chat.
+  - **`VS Code (sincronizado)`** fija la sesión abierta en VS Code, sincroniza **`Nueva conversación`** y refleja pasos del agente (`tool`, archivos editados, progreso) y mensajes en ambos lados.
   - **`FreeLLMAPI (directo)`** responde solo en el móvil (`Solo móvil`) e incluye el botón **`Enviar a VS Code`**.
   - **`VS Code · Cola agente-vsc`** envía tareas a la cola global si tienes `hermes.agente-vsc`.
   - **`Eco local (dev)`** sirve para probar streaming y cancelación sin consumir cuota.
-- **Archivos:** alterna entre **`Cambios (Git Diff)`** (con `+`/`-`, bloqueo de secretos y **`Pedir ajuste`**) y **`Explorar`** (solo lectura hasta `64 KB`).
+- **Archivos:** alterna entre **`Cambios (Git Diff)`** (`+`/`-` exacto, bloqueo de secretos, aprobar con `git add`, revertir en 2 toques y **`Pedir ajuste`**) y **`Explorar`** (solo lectura hasta `64 KB`).
 - **Terminal:** abre **`TERMINAL VSC (Enlazada)`** en la carpeta real del proyecto con `Ctrl+C`, `Limpiar` e historial rápido; pulsa **`Usar Local`** para abrir una shell independiente.
-- **Actividad:** estado del PC, modos disponibles, **Alertas (solo cuando importa)** (locales + `ntfy` opcional) y **Cola sin conexión**.
+- **Actividad:** estado del PC, selector **`Idioma (ES | EN)`**, selector **`Rendimiento (Auto | Ligero | Completo)`**, modos disponibles, **Alertas (solo cuando importa)** (locales + `ntfy` opcional) y **Cola sin conexión**.
 - **Agentes:** aprobaciones manuales (`✓ Aprobar` / `Rechazar` con nivel de riesgo), **Avance en vivo y planes** (barra de progreso, pasos y comentarios) y lista de agentes AHP conectados.
 
 ### Modo manual (sin auto-inicio de la extensión)

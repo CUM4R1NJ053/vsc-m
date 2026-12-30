@@ -29,6 +29,8 @@ tmp/
 
 # Reference PDFs & local editor/test state
 *.pdf
+__pycache__/
+*.pyc
 .playwright-mcp/
 .vscode/
 .DS_Store

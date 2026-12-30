@@ -32,22 +32,24 @@ flowchart LR
 
 ### 1. Cliente móvil (`src/`)
 - **`src/main.tsx`:** verifica soporte mínimo del WebView (`WebSocket`, `localStorage`) para Android 10 (Chromium `77+`).
-- **`src/app.tsx`:** interfaz de 5 pestañas (**Chat**, **Archivos**, **Terminal**, **Actividad**, **Agentes**), drawer de conversaciones, selector buscable de modelos/agentes, hoja de conexión con clave fija persistente y etiquetas de sincronización (`En ambos · VS Code`, `Desde VS Code (PC)`, `Solo móvil`).
-- **`src/client.ts`:** cliente AHP sobre `WebSocketTransport`, validación `ws://` loopback/LAN privada vs `wss://`, normalización `https://`→`wss://` y `http://`→`ws://`, limpieza de `?tkn=`, cambio de modelo (`chat/configChanged`), helpers de terminal (`extractTerminalText`, `extractTerminalCwd`, truncado `60 KB`) y formato del badge `VSC-V1.0.0 (<vscodeVersion>)`.
+- **`src/app.tsx`:** interfaz de 5 pestañas (**Chat**, **Archivos**, **Terminal**, **Actividad**, **Agentes**), dock inline en **Chat** (aprobación de comandos, barra de progreso activa y hoja **`Cambios (N)`** sin cambiar de pestaña), drawer de conversaciones, selector buscable de modelos/agentes y etiquetas de sincronización.
+- **`src/perf.ts`:** modo de rendimiento adaptativo (`Auto | Ligero | Completo`), detectando equipos gama baja (`deviceMemory <= 4`, `hardwareConcurrency <= 4`, `saveData`, `prefers-reduced-motion`) para ajustar intervalo de sondeo, ventana de turnos DOM, expansión de pasos y animaciones.
+- **`src/client.ts`:** cliente AHP sobre `WebSocketTransport`, validación `ws://` loopback/LAN privada vs `wss://`, normalización `https://`→`wss://` y `http://`→`ws://`, limpieza de `?tkn=`, cambio de modelo (`chat/configChanged`), helpers REST (`/api/diffs/{approve,reject}`, `/api/chat/new`, `/api/approvals/*`, `/api/tasks/*`, `/api/alerts/*`), terminal (`extractTerminalText`, `extractTerminalCwd`, truncado `60 KB`) y badge `VSC-V1.0.0 (<vscodeVersion>)`.
 - **`src/queue.ts`:** cola offline persistida en `localStorage` (`PENDIENTE`, `ENVIANDO`, `ESTADO_DESCONOCIDO`), sin auto-envío al reconectar y con fallback de IDs cuando `crypto.randomUUID` no existe (Android 10).
-- **`src/i18n.ts`:** diccionarios `es`/`en` sin dependencias externas, detección automática de idioma (`localStorage` + `navigator.language`) y selector `ES | EN` en conexión, cajón lateral y **Actividad**.
-- **`src/icons.tsx` / `src/styles.css`:** iconos SVG minimalistas y hoja de estilos oscura pensada para pantallas pequeñas con `env(safe-area-inset-*)` y fallback `vh`/`dvh`.
-- **`src/queue.test.ts` + `src/i18n.test.ts` + `host/security.test.mjs` + `host/remote-control.test.mjs`:** pruebas unitarias, de paridad i18n y de seguridad en Vitest (`vitest.config.ts`).
+- **`src/i18n.ts`:** diccionarios `es`/`en` sin dependencias externas, detección automática de idioma (`localStorage` + `navigator.language`), selector `ES | EN` y traducción de etiquetas del host (`localizeHostText`).
+- **`src/icons.tsx` / `src/styles.css`:** iconos SVG minimalistas, hoja de estilos oscura con `env(safe-area-inset-*)`, fallback `vh`/`dvh`, soporte `data-perf="lite"` y renderizado Markdown (negrita, itálica, código, citas, listas, encabezados, `---` y tablas).
+- **`src/queue.test.ts` + `src/i18n.test.ts` + `src/perf.test.ts` + `host/security.test.mjs` + `host/remote-control.test.mjs`:** suite Vitest (`31/31` tests, `vitest.config.ts`).
 
 ### 2. Host AHP en PC (`host/`)
 - **`host/server.mjs`:** servidor AHP independiente en Node 22 (`@ahpd/sdk@0.17.1`) ligado por defecto a `127.0.0.1:8765` (o `0.0.0.0` con opt-in LAN):
   - **Compuerta de seguridad HTTP/WS:** validación de `Origin` (`403`), comparación de token en tiempo constante vía SHA-256 + `timingSafeEqual`, rate limiting por IP con backoff exponencial (`429` + `Retry-After` tras 5 fallos, limpieza LRU/TTL) y logging estructurado con token enmascarado.
   - **Auth fija tipo AnyDesk:** `.vsc-bridge/host-auth.json` (`hostId`, `token`, `createdAt`), rotación con `--rotate-key`, o `AHP_HOST_TOKEN` (`>= 16` caracteres).
   - **Proveedores registrados (`enableVsc: true`):**
-    1. `vscode-chat` (**predeterminado**): reutiliza el chat abierto mediante `companion-ext/`, lee turnos desde `%APPDATA%\Code\User\workspaceStorage\*\chatSessions\*.json`, sincroniza el modelo en ambos lados y marca `_meta.syncedVsCode`.
+    1. `vscode-chat` (**predeterminado**): reutiliza el chat abierto mediante `companion-ext/`, fija la sesión `sessionId` para evitar saltos entre pestañas, sincroniza `POST /api/chat/new`, vigila `chatSessions/*.json` con `fs.watch` + debounce `250 ms` y extrae pasos de actividad (`tool`, `edit`, `progress`, `thinking`, `warning`, `mcp`) limpios y deduplicados.
     2. `agente-vsc` *(si existe la cola)*: puente de tareas hacia `~/.agents/agente-vsc/cola` (o `AGENTE_VSC_COLA`).
     3. `freellmapi` *(si está configurado en `settings.json`)*: streaming directo con historial de los últimos 12 turnos y `/v1/models`.
     4. `local-echo`: simulador local para pruebas de streaming y cancelación.
+  - **Control remoto (`host/remote-control.mjs`):** diffs de Git serializados con cola FIFO (`20 s` timeout, caché `2.5 s`, bloqueo de secretos y path traversal), `POST /api/diffs/{approve,reject}` (`git add` / revert o unstage seguro), aprobaciones manuales con riesgo, planes comentables, alertas (`ntfy` opcional) y `POST /api/chat/new`.
   - **Recursos de archivos (`createSafeResources`):** lectura de solo lectura vía AHP con bloqueo de archivos sensibles.
   - **Terminales (`ahp-terminal:`):** `ahp-terminal:/vscode` enlaza con la terminal integrada de VS Code vía `companion-ext/`; el resto abre `shellTerminals()` en la carpeta del workspace.
 - **`host/e2e-smoke.mjs`:** prueba end-to-end real por WebSocket usando carpetas temporales y mocks HTTP (auth fija/rotación, `401/403`, bloqueo `.env`, streaming/cancelación, cola `agente-vsc`, historial multi-turno, terminal con `cwd`, sync 2 vías de chat/modelo/terminal y manejo de `HTTP 500`).
