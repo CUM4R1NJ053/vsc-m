@@ -345,6 +345,17 @@ function cleanStepText(raw, maxLen = 120) {
   if (!str) return '';
   const cleaned = str
     .replace(/\$\([^)]+\)\s*/g, '')
+    .replace(/\[([^\]]*)\]\(([^)]+)\)/g, (_all, label, target) => {
+      const cleanLabel = String(label || '').trim();
+      if (cleanLabel) return cleanLabel;
+      const rawUrl = String(target || '').split('#')[0].replace(/\/+$/, '');
+      const last = rawUrl.slice(rawUrl.lastIndexOf('/') + 1);
+      try {
+        return decodeURIComponent(last);
+      } catch {
+        return last;
+      }
+    })
     .replace(/\s+/g, ' ')
     .trim();
   return cleaned.length > maxLen ? `${cleaned.slice(0, maxLen - 1)}…` : cleaned;
@@ -393,7 +404,16 @@ function extractActivitySteps(parts, completed) {
       steps.push({ kind: 'progress', label: `MCP: ${p.didStartServerIds.join(', ')}`.slice(0, 120), done: true });
     }
   }
-  return steps.slice(-16);
+  const deduped = [];
+  for (const step of steps) {
+    const prev = deduped[deduped.length - 1];
+    if (prev && prev.kind === step.kind && prev.label === step.label) {
+      prev.done = prev.done && step.done;
+      continue;
+    }
+    deduped.push(step);
+  }
+  return deduped.slice(-16);
 }
 
 function extractVsCodeRequest(req) {

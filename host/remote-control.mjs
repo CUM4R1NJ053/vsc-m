@@ -48,41 +48,65 @@ export function assessCommandRisk(command) {
   return 'low';
 }
 
-function runGit(workspaceDir, args, timeoutMs = 8_000) {
-  return new Promise((resolve) => {
-    const proc = spawn('git', args, {
-      cwd: workspaceDir,
-      shell: false,
-      windowsHide: true
-    });
-    let stdout = '';
-    let stderr = '';
-    let settled = false;
-    const timer = setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      proc.kill('SIGTERM');
-      resolve({ ok: false, code: -1, stdout, stderr: stderr || 'Timeout ejecutando git' });
-    }, timeoutMs);
-    proc.stdout?.on('data', (d) => {
-      if (stdout.length < 256_000) stdout += String(d);
-    });
-    proc.stderr?.on('data', (d) => {
-      if (stderr.length < 16_000) stderr += String(d);
-    });
-    proc.on('error', (err) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      resolve({ ok: false, code: -1, stdout: '', stderr: err.message });
-    });
-    proc.on('close', (code) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      resolve({ ok: code === 0, code: code ?? -1, stdout, stderr });
-    });
+const DEFAULT_GIT_TIMEOUT_MS = 20_000;
+const DIFF_CACHE_TTL_MS = 2_500;
+const gitQueues = new Map();
+const diffCache = new Map();
+
+function runGitSerialized(workspaceDir, fn) {
+  const key = path.resolve(workspaceDir).toLowerCase();
+  const prev = gitQueues.get(key) || Promise.resolve();
+  const next = prev.catch(() => undefined).then(fn);
+  gitQueues.set(key, next);
+  next.finally(() => {
+    if (gitQueues.get(key) === next) gitQueues.delete(key);
   });
+  return next;
+}
+
+function invalidateDiffCache(workspaceDir) {
+  diffCache.delete(path.resolve(workspaceDir).toLowerCase());
+}
+
+function runGit(workspaceDir, args, timeoutMs = DEFAULT_GIT_TIMEOUT_MS) {
+  return runGitSerialized(
+    workspaceDir,
+    () =>
+      new Promise((resolve) => {
+        const proc = spawn('git', args, {
+          cwd: workspaceDir,
+          shell: false,
+          windowsHide: true
+        });
+        let stdout = '';
+        let stderr = '';
+        let settled = false;
+        const timer = setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          proc.kill('SIGTERM');
+          resolve({ ok: false, code: -1, stdout, stderr: stderr || 'Timeout ejecutando git' });
+        }, timeoutMs);
+        proc.stdout?.on('data', (d) => {
+          if (stdout.length < 256_000) stdout += String(d);
+        });
+        proc.stderr?.on('data', (d) => {
+          if (stderr.length < 16_000) stderr += String(d);
+        });
+        proc.on('error', (err) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          resolve({ ok: false, code: -1, stdout: '', stderr: err.message });
+        });
+        proc.on('close', (code) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          resolve({ ok: code === 0, code: code ?? -1, stdout, stderr });
+        });
+      })
+  );
 }
 
 function parseNumstat(output) {
@@ -100,15 +124,20 @@ function parseNumstat(output) {
   return map;
 }
 
-export async function getWorkspaceDiffs(workspaceDir, { blockedRe }) {
+export async function getWorkspaceDiffs(workspaceDir, { blockedRe, bypassCache = false } = {}) {
+  const cacheKey = path.resolve(workspaceDir).toLowerCase();
+  if (!bypassCache) {
+    const cached = diffCache.get(cacheKey);
+    if (cached && Date.now() - cached.at < DIFF_CACHE_TTL_MS) {
+      return cached.value;
+    }
+  }
   const statusRes = await runGit(workspaceDir, ['status', '--porcelain=v1', '-z']);
   if (!statusRes.ok) {
     return { ok: false, isGitRepo: false, error: statusRes.stderr.trim() || 'No es un repositorio Git', files: [] };
   }
-  const [unstagedStat, stagedStat] = await Promise.all([
-    runGit(workspaceDir, ['diff', '--numstat']),
-    runGit(workspaceDir, ['diff', '--cached', '--numstat'])
-  ]);
+  const unstagedStat = await runGit(workspaceDir, ['diff', '--numstat']);
+  const stagedStat = await runGit(workspaceDir, ['diff', '--cached', '--numstat']);
   const counts = new Map();
   for (const m of [parseNumstat(unstagedStat.stdout), parseNumstat(stagedStat.stdout)]) {
     for (const [k, v] of m) {
@@ -141,7 +170,9 @@ export async function getWorkspaceDiffs(workspaceDir, { blockedRe }) {
     });
   }
   files.sort((a, b) => a.path.localeCompare(b.path));
-  return { ok: true, isGitRepo: true, files };
+  const value = { ok: true, isGitRepo: true, files };
+  diffCache.set(cacheKey, { at: Date.now(), value });
+  return value;
 }
 
 export async function getFileDiff(
@@ -197,7 +228,9 @@ export async function getFileDiff(
     }
     const truncated = raw.length > maxBytes;
     const text = raw.subarray(0, maxBytes).toString('utf8');
-    const contentLines = text.split(/\r?\n/);
+    // Drop a single trailing newline so a 2-line file shows +2 instead of a phantom blank + line.
+    const trimmed = text.replace(/\r?\n$/, '');
+    const contentLines = trimmed ? trimmed.split(/\r?\n/) : [];
     const diffLines = [
       `--- /dev/null`,
       `+++ b/${target.rel}`,
@@ -263,6 +296,7 @@ export async function approveFileDiff(workspaceDir, relPath, { blockedRe } = {})
   if (!addRes.ok) {
     return { ok: false, status: 400, error: addRes.stderr.trim() || 'No se pudo aprobar (stage) el cambio.' };
   }
+  invalidateDiffCache(workspaceDir);
   return { ok: true, path: target.rel, staged: true };
 }
 
@@ -294,6 +328,7 @@ export async function rejectFileDiff(workspaceDir, relPath, { blockedRe } = {}) 
       };
     }
     await unlink(target.full);
+    invalidateDiffCache(workspaceDir);
     return { ok: true, path: target.rel, discarded: true, removed: true };
   }
 
@@ -303,6 +338,7 @@ export async function rejectFileDiff(workspaceDir, relPath, { blockedRe } = {}) 
     if (!resetRes.ok) {
       return { ok: false, status: 400, error: resetRes.stderr.trim() || 'No se pudo quitar de stage el archivo nuevo.' };
     }
+    invalidateDiffCache(workspaceDir);
     return { ok: true, path: target.rel, discarded: true, removed: false, untracked: true };
   }
 
@@ -314,6 +350,7 @@ export async function rejectFileDiff(workspaceDir, relPath, { blockedRe } = {}) 
       error: checkoutRes.stderr.trim() || 'No se pudo revertir el cambio en Git.'
     };
   }
+  invalidateDiffCache(workspaceDir);
   return { ok: true, path: target.rel, discarded: true, removed: false };
 }
 

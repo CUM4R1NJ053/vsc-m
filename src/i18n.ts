@@ -237,7 +237,12 @@ const ES = {
   agentActivityTitle: 'Actividad del agente ({n})',
   agentActivityLive: 'en vivo',
   agentActivityDone: 'listo',
-  chatScrollLatest: 'Ir al final'
+  chatScrollLatest: 'Ir al final',
+  chatDiffsChip: 'Cambios ({n})',
+  chatDiffSheetTitle: 'Cambios de código ({n})',
+  chatMoreApprovals: '+{n} más',
+  chatClose: 'Cerrar',
+  chatAllFilesLink: 'Explorar'
 } as const;
 
 export type TranslationKey = keyof typeof ES;
@@ -473,7 +478,12 @@ const EN: Record<TranslationKey, string> = {
   agentActivityTitle: 'Agent activity ({n})',
   agentActivityLive: 'live',
   agentActivityDone: 'done',
-  chatScrollLatest: 'Jump to latest'
+  chatScrollLatest: 'Jump to latest',
+  chatDiffsChip: 'Changes ({n})',
+  chatDiffSheetTitle: 'Code changes ({n})',
+  chatMoreApprovals: '+{n} more',
+  chatClose: 'Close',
+  chatAllFilesLink: 'Browse'
 };
 
 export const DICTIONARIES: Record<Lang, Record<TranslationKey, string>> = { es: ES, en: EN };

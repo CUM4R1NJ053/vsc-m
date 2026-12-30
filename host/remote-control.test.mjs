@@ -54,6 +54,8 @@ describe('workspace diffs', () => {
       const notesDiff = await getFileDiff(dir, 'notes.txt', { blockedRe: BLOCKED_RE });
       expect(notesDiff.ok).toBe(true);
       expect(notesDiff.diff).toContain('+hello');
+      // Trailing newline must not create a phantom blank + line (+2 -> 1 line here).
+      expect(notesDiff.additions).toBe(1);
 
       const blocked = await getFileDiff(dir, '.env', { blockedRe: BLOCKED_RE });
       expect(blocked.ok).toBe(false);
@@ -304,7 +306,9 @@ describe('command approvals, task plans, and alerts', () => {
             message: { text: 'old prompt' },
             modelState: { value: 1 },
             response: [
-              { kind: 'toolInvocationSerialized', toolId: 'copilot_readFile', invocationMessage: { value: '$(file) Reading app.tsx' }, pastTenseMessage: { value: '$(check) Read app.tsx' }, isComplete: true },
+              { kind: 'toolInvocationSerialized', toolId: 'copilot_readFile', invocationMessage: { value: '$(file) Reading [](file:///c%3A/repo/scripts/setup.mjs)' }, pastTenseMessage: { value: '$(check) Read [](file:///c%3A/repo/scripts/setup.mjs)' }, isComplete: true },
+              { kind: 'toolInvocationSerialized', toolId: 'copilot_tip', invocationMessage: { value: 'Enable [shell integration](https://code.visualstudio.com/docs/terminal/shell-integration) now' }, isComplete: true },
+              { kind: 'toolInvocationSerialized', toolId: 'copilot_tip', invocationMessage: { value: 'Enable [shell integration](https://code.visualstudio.com/docs/terminal/shell-integration) now' }, isComplete: true },
               { kind: 'textEditGroup', uri: { path: '/repo/src/app.tsx' }, done: true },
               { kind: 'thinking', value: 'Checking state hooks\nMore detail' },
               { kind: 'warning', content: 'Rate limit near' },
@@ -347,7 +351,8 @@ describe('command approvals, task plans, and alerts', () => {
       expect(pinned.sessionId).toBe('sess-old');
       expect(pinned.requests[0].responseText).toBe('Final answer.');
       expect(pinned.requests[0].activitySteps).toEqual([
-        { kind: 'tool', label: 'Read app.tsx', done: true },
+        { kind: 'tool', label: 'Read setup.mjs', done: true },
+        { kind: 'tool', label: 'Enable shell integration now', done: true },
         { kind: 'edit', label: 'app.tsx', done: true },
         { kind: 'thinking', label: 'Checking state hooks', done: true },
         { kind: 'warning', label: 'Rate limit near', done: true },

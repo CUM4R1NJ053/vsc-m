@@ -376,6 +376,7 @@ export function App() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [connSheetOpen, setConnSheetOpen] = useState(false);
   const [modelSheetOpen, setModelSheetOpen] = useState(false);
+  const [diffSheetOpen, setDiffSheetOpen] = useState(false);
   const [modelQuery, setModelQuery] = useState('');
 
   const [currentDirUri, setCurrentDirUri] = useState<URI>('');
@@ -446,6 +447,7 @@ export function App() {
   const alertsEnabledRef = useRef(alertsEnabled);
   alertsEnabledRef.current = alertsEnabled;
   const activeCredsRef = useRef<{ url: string; token: string }>({ url: '', token: '' });
+  const overviewInFlightRef = useRef(false);
   const chatPaneRef = useRef<HTMLElement | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const isNearBottomRef = useRef(true);
@@ -1222,9 +1224,11 @@ export function App() {
     }
   }, [activeTab, status, workspaceRootUri, currentDirUri]);
 
-  const refreshOverview = async () => {
+  const refreshOverview = async (force = false) => {
     const creds = activeCredsRef.current;
     if (!creds.url || !creds.token) return;
+    if (overviewInFlightRef.current && !force) return;
+    overviewInFlightRef.current = true;
     try {
       const ov = await fetchRemoteOverview(creds.url, creds.token, 0);
       if (activeCredsRef.current.url !== creds.url) return;
@@ -1255,6 +1259,8 @@ export function App() {
       }
     } catch {
       // Polling failures are silent while host restarts or drops briefly.
+    } finally {
+      overviewInFlightRef.current = false;
     }
   };
 
@@ -1304,7 +1310,7 @@ export function App() {
       await approveFileDiff(creds.url, creds.token, relPath);
       setOpenDiff((prev) => (prev && prev.path === relPath ? { ...prev, staged: true, untracked: false } : prev));
       setDiffNotice(tx('filesApprovedNotice', { path: relPath }));
-      await refreshOverview();
+      await refreshOverview(true);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
     } finally {
@@ -1326,7 +1332,7 @@ export function App() {
           ? tx('filesUnstagedNotice', { path: relPath })
           : tx('filesRejectedNotice', { path: relPath })
       );
-      await refreshOverview();
+      await refreshOverview(true);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
     } finally {
@@ -1336,6 +1342,7 @@ export function App() {
 
   const handleAskDiffAdjustment = (relPath: string) => {
     setOpenDiff(null);
+    setDiffSheetOpen(false);
     setDraft(tx('filesAskAdjustPrompt', { path: relPath }));
     setActiveTab('chat');
   };
@@ -1498,8 +1505,163 @@ export function App() {
   const workspacePathLabel = extractTerminalCwd('', workspaceRootUri) || tx('activityNoFolder');
   const pendingApprovals = approvals.filter((a) => a.status === 'pending');
   const recentApprovals = approvals.filter((a) => a.status !== 'pending').slice(0, 6);
+  const activeWorkingTask = tasks.find(
+    (tk) => !tk.id.startsWith('appr-') && (tk.status === 'working' || tk.status === 'waiting_input')
+  );
   const diffCount = diffFiles.length;
   const starterPrompts = [tx('starterPrompt1'), tx('starterPrompt2'), tx('starterPrompt3')];
+
+  const renderDiffDetail = (item: NonNullable<typeof openDiff>) => (
+    <div class="stack" style={{ gap: '10px' }}>
+      <div class="row-between">
+        <button
+          class="btn"
+          onClick={() => {
+            setConfirmRejectDiff(null);
+            setOpenDiff(null);
+          }}
+        >
+          <IconChevronLeft size={16} />
+          <span>{tx('filesBack')}</span>
+        </button>
+        <button class="btn primary" onClick={() => handleAskDiffAdjustment(item.path)}>
+          {tx('filesAskAdjust')}
+        </button>
+      </div>
+      <div class="row-between" style={{ gap: '6px' }}>
+        <span class="mono muted" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0, flex: 1 }}>
+          {item.path}
+        </span>
+        <span class="row" style={{ gap: '5px', flexShrink: 0 }}>
+          {item.staged && (
+            <span class="sync-badge synced">{tx('filesStagedTag')}</span>
+          )}
+          {(item.additions ?? 0) > 0 && (
+            <span class="diff-stat-add">+{item.additions}</span>
+          )}
+          {(item.deletions ?? 0) > 0 && (
+            <span class="diff-stat-del">-{item.deletions}</span>
+          )}
+        </span>
+      </div>
+      {diffNotice && <div class="banner-ok">{diffNotice}</div>}
+      {item.truncated && (
+        <div class="banner-warn">{tx('filesDiffTruncated')}</div>
+      )}
+      <div class="diff-box" style={{ maxHeight: '42vh', overflowY: 'auto' }}>
+        {localizeHostText(lang, item.diff).split(/\r?\n/).map((line, i) => {
+          const cls = line.startsWith('+++') || line.startsWith('---') || line.startsWith('diff ') || line.startsWith('index ')
+            ? 'meta'
+            : line.startsWith('@@')
+              ? 'hunk'
+              : line.startsWith('+')
+                ? 'add'
+                : line.startsWith('-')
+                  ? 'del'
+                  : '';
+          return (
+            <div key={i} class={`diff-line ${cls}`}>
+              {line || ' '}
+            </div>
+          );
+        })}
+      </div>
+      {confirmRejectDiff === item.path ? (
+        <div class="card" style={{ borderColor: 'rgba(229, 72, 77, 0.5)', gap: '8px' }}>
+          <span style={{ fontSize: '12.5px', color: 'var(--text)' }}>
+            {tx('filesRejectConfirm')}
+          </span>
+          <div class="row">
+            <button
+              class="btn danger"
+              style={{ flex: 1 }}
+              disabled={rcBusy}
+              onClick={() => void handleRejectDiff(item.path)}
+            >
+              {tx('filesRejectYes')}
+            </button>
+            <button
+              class="btn"
+              style={{ flex: 1 }}
+              disabled={rcBusy}
+              onClick={() => setConfirmRejectDiff(null)}
+            >
+              {tx('filesCancel')}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div class="row">
+          <button
+            class="btn approve"
+            style={{ flex: 1 }}
+            disabled={rcBusy || Boolean(item.staged && !item.untracked)}
+            onClick={() => void handleApproveDiff(item.path)}
+          >
+            {item.staged ? `✓ ${tx('filesStagedTag')}` : tx('filesApprove')}
+          </button>
+          <button
+            class="btn danger"
+            style={{ flex: 1 }}
+            disabled={rcBusy}
+            onClick={() => setConfirmRejectDiff(item.path)}
+          >
+            {tx('filesReject')}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+
+  const renderDiffList = () =>
+    diffError ? (
+      <div class="card">
+        <p class="muted">{diffError}</p>
+      </div>
+    ) : diffFiles.length === 0 ? (
+      <div class="stack">
+        {diffNotice && <div class="banner-ok">{diffNotice}</div>}
+        <div class="card">
+          <p class="muted">{tx('filesCleanGit')}</p>
+        </div>
+      </div>
+    ) : (
+      <div class="stack" style={{ gap: '6px' }}>
+        {diffNotice && <div class="banner-ok">{diffNotice}</div>}
+        {diffFiles.map((entry) => (
+          <button
+            key={entry.path}
+            class="list-row"
+            disabled={entry.blocked}
+            style={{ opacity: entry.blocked ? 0.55 : 1 }}
+            onClick={() => void handleOpenDiffFile(entry)}
+          >
+            <span class="list-row-main">
+              <span class="mono muted" style={{ width: '20px', flexShrink: 0, fontSize: '11px' }}>
+                {entry.status}
+              </span>
+              <span class="list-row-label mono" style={{ fontSize: '12.5px' }}>
+                {entry.path}
+              </span>
+            </span>
+            {entry.blocked ? (
+              <span class="risk-pill high">{tx('filesBlockedTag')}</span>
+            ) : (
+              <span class="row" style={{ gap: '5px', flexShrink: 0 }}>
+                {entry.staged && <span class="sync-badge synced">{tx('filesStagedTag')}</span>}
+                {entry.additions > 0 && <span class="diff-stat-add">+{entry.additions}</span>}
+                {entry.deletions > 0 && <span class="diff-stat-del">-{entry.deletions}</span>}
+                {entry.untracked && (
+                  <span class="mono muted" style={{ fontSize: '10.5px' }}>
+                    {tx('filesUntrackedTag')}
+                  </span>
+                )}
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
+    );
   const approvalStatusLabel = (st: CommandApprovalItem['status']): string => {
     if (st === 'running') return tx('approvalStatusRunning');
     if (st === 'completed') return tx('approvalStatusCompleted');
@@ -1623,8 +1785,8 @@ export function App() {
         </div>
       )}
 
-      {status === 'connected' && activeTab !== 'agents' && pendingApprovals.length > 0 && (
-        <button class="banner-action" onClick={() => setActiveTab('agents')}>
+      {status === 'connected' && activeTab !== 'agents' && activeTab !== 'chat' && pendingApprovals.length > 0 && (
+        <button class="banner-action" onClick={() => setActiveTab('chat')}>
           <span>
             ⚠️{' '}
             {tx(pendingApprovals.length === 1 ? 'bannerPendingOne' : 'bannerPendingMany', {
@@ -1859,154 +2021,7 @@ export function App() {
               <p class="muted">{tx('filesConnectHint')}</p>
             </div>
           ) : filesMode === 'diffs' ? (
-            openDiff ? (
-              <div class="stack">
-                <div class="row-between">
-                  <button
-                    class="btn"
-                    onClick={() => {
-                      setConfirmRejectDiff(null);
-                      setOpenDiff(null);
-                    }}
-                  >
-                    <IconChevronLeft size={16} />
-                    <span>{tx('filesBack')}</span>
-                  </button>
-                  <button class="btn primary" onClick={() => handleAskDiffAdjustment(openDiff.path)}>
-                    {tx('filesAskAdjust')}
-                  </button>
-                </div>
-                <div class="row-between" style={{ gap: '6px' }}>
-                  <span class="mono muted" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0, flex: 1 }}>
-                    {openDiff.path}
-                  </span>
-                  <span class="row" style={{ gap: '5px', flexShrink: 0 }}>
-                    {openDiff.staged && (
-                      <span class="sync-badge synced">{tx('filesStagedTag')}</span>
-                    )}
-                    {(openDiff.additions ?? 0) > 0 && (
-                      <span class="diff-stat-add">+{openDiff.additions}</span>
-                    )}
-                    {(openDiff.deletions ?? 0) > 0 && (
-                      <span class="diff-stat-del">-{openDiff.deletions}</span>
-                    )}
-                  </span>
-                </div>
-                {diffNotice && <div class="banner-ok">{diffNotice}</div>}
-                {openDiff.truncated && (
-                  <div class="banner-warn">{tx('filesDiffTruncated')}</div>
-                )}
-                <div class="diff-box">
-                  {localizeHostText(lang, openDiff.diff).split(/\r?\n/).map((line, i) => {
-                    const cls = line.startsWith('+++') || line.startsWith('---') || line.startsWith('diff ') || line.startsWith('index ')
-                      ? 'meta'
-                      : line.startsWith('@@')
-                        ? 'hunk'
-                        : line.startsWith('+')
-                          ? 'add'
-                          : line.startsWith('-')
-                            ? 'del'
-                            : '';
-                    return (
-                      <div key={i} class={`diff-line ${cls}`}>
-                        {line || ' '}
-                      </div>
-                    );
-                  })}
-                </div>
-                {confirmRejectDiff === openDiff.path ? (
-                  <div class="card" style={{ borderColor: 'rgba(229, 72, 77, 0.5)', gap: '8px' }}>
-                    <span style={{ fontSize: '12.5px', color: 'var(--text)' }}>
-                      {tx('filesRejectConfirm')}
-                    </span>
-                    <div class="row">
-                      <button
-                        class="btn danger"
-                        style={{ flex: 1 }}
-                        disabled={rcBusy}
-                        onClick={() => void handleRejectDiff(openDiff.path)}
-                      >
-                        {tx('filesRejectYes')}
-                      </button>
-                      <button
-                        class="btn"
-                        style={{ flex: 1 }}
-                        disabled={rcBusy}
-                        onClick={() => setConfirmRejectDiff(null)}
-                      >
-                        {tx('filesCancel')}
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <div class="row">
-                    <button
-                      class="btn approve"
-                      style={{ flex: 1 }}
-                      disabled={rcBusy || Boolean(openDiff.staged && !openDiff.untracked)}
-                      onClick={() => void handleApproveDiff(openDiff.path)}
-                    >
-                      {openDiff.staged ? `✓ ${tx('filesStagedTag')}` : tx('filesApprove')}
-                    </button>
-                    <button
-                      class="btn danger"
-                      style={{ flex: 1 }}
-                      disabled={rcBusy}
-                      onClick={() => setConfirmRejectDiff(openDiff.path)}
-                    >
-                      {tx('filesReject')}
-                    </button>
-                  </div>
-                )}
-              </div>
-            ) : diffError ? (
-              <div class="card">
-                <p class="muted">{diffError}</p>
-              </div>
-            ) : diffFiles.length === 0 ? (
-              <div class="stack">
-                {diffNotice && <div class="banner-ok">{diffNotice}</div>}
-                <div class="card">
-                  <p class="muted">{tx('filesCleanGit')}</p>
-                </div>
-              </div>
-            ) : (
-              <div class="stack" style={{ gap: '6px' }}>
-                {diffNotice && <div class="banner-ok">{diffNotice}</div>}
-                {diffFiles.map((entry) => (
-                  <button
-                    key={entry.path}
-                    class="list-row"
-                    disabled={entry.blocked}
-                    style={{ opacity: entry.blocked ? 0.55 : 1 }}
-                    onClick={() => void handleOpenDiffFile(entry)}
-                  >
-                    <span class="list-row-main">
-                      <span class="mono muted" style={{ width: '20px', flexShrink: 0, fontSize: '11px' }}>
-                        {entry.status}
-                      </span>
-                      <span class="list-row-label mono" style={{ fontSize: '12.5px' }}>
-                        {entry.path}
-                      </span>
-                    </span>
-                    {entry.blocked ? (
-                      <span class="risk-pill high">{tx('filesBlockedTag')}</span>
-                    ) : (
-                      <span class="row" style={{ gap: '5px', flexShrink: 0 }}>
-                        {entry.staged && <span class="sync-badge synced">{tx('filesStagedTag')}</span>}
-                        {entry.additions > 0 && <span class="diff-stat-add">+{entry.additions}</span>}
-                        {entry.deletions > 0 && <span class="diff-stat-del">-{entry.deletions}</span>}
-                        {entry.untracked && (
-                          <span class="mono muted" style={{ fontSize: '10.5px' }}>
-                            {tx('filesUntrackedTag')}
-                          </span>
-                        )}
-                      </span>
-                    )}
-                  </button>
-                ))}
-              </div>
-            )
+            openDiff ? renderDiffDetail(openDiff) : renderDiffList()
           ) : !workspaceRootUri ? (
             <div class="card">
               <p class="muted">{tx('filesOpenSessionHint')}</p>
@@ -2721,6 +2736,77 @@ export function App() {
 
       {activeTab === 'chat' && (
         <div class="composer-wrap">
+          {status === 'connected' && pendingApprovals.length > 0 && (() => {
+            const first = pendingApprovals[0];
+            return (
+              <div class="chat-dock inline-approval">
+                <div class="row-between" style={{ gap: '6px' }}>
+                  <span class={`risk-pill ${first.riskLevel}`}>
+                    {first.riskLevel === 'high'
+                      ? tx('riskHigh')
+                      : first.riskLevel === 'medium'
+                        ? tx('riskMedium')
+                        : tx('riskLow')}
+                  </span>
+                  <span class="mono muted" style={{ fontSize: '11px', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {first.command}
+                  </span>
+                  {pendingApprovals.length > 1 && (
+                    <button
+                      type="button"
+                      class="queue-pill"
+                      style={{ height: '24px', fontSize: '11px' }}
+                      onClick={() => setActiveTab('agents')}
+                    >
+                      {tx('chatMoreApprovals', { n: pendingApprovals.length - 1 })}
+                    </button>
+                  )}
+                </div>
+                <div class="row" style={{ gap: '6px' }}>
+                  <button
+                    type="button"
+                    class="btn approve"
+                    style={{ flex: 1, height: '32px', fontSize: '12.5px' }}
+                    disabled={rcBusy}
+                    onClick={() => void handleDecideApproval(first.id, true)}
+                  >
+                    {tx('agentsApprove')}
+                  </button>
+                  <button
+                    type="button"
+                    class="btn danger"
+                    style={{ flex: 1, height: '32px', fontSize: '12.5px' }}
+                    disabled={rcBusy}
+                    onClick={() => void handleDecideApproval(first.id, false)}
+                  >
+                    {tx('agentsReject')}
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
+          {status === 'connected' && pendingApprovals.length === 0 && activeWorkingTask && (
+            <button
+              type="button"
+              class="chat-dock inline-progress"
+              onClick={() => setActiveTab('agents')}
+            >
+              <div class="row-between" style={{ width: '100%' }}>
+                <span class="inline-progress-title">
+                  {localizeHostText(lang, activeWorkingTask.title)}
+                </span>
+                <span class="mono muted" style={{ fontSize: '11px', flexShrink: 0 }}>
+                  {activeWorkingTask.progress}%
+                </span>
+              </div>
+              <div class="progress-track" style={{ height: '4px' }}>
+                <div
+                  class={`progress-fill ${activeWorkingTask.status === 'waiting_input' ? 'waiting' : ''}`}
+                  style={{ width: `${Math.max(5, activeWorkingTask.progress)}%` }}
+                />
+              </div>
+            </button>
+          )}
           <div class="composer">
             <textarea
               rows={2}
@@ -2743,6 +2829,19 @@ export function App() {
                   <span class="provider-select-label">{currentChipLabel}</span>
                   {agents.length > 0 && <IconChevronDown size={13} />}
                 </button>
+                {status === 'connected' && diffCount > 0 && (
+                  <button
+                    type="button"
+                    class="diff-chip"
+                    onClick={() => {
+                      setConfirmRejectDiff(null);
+                      setDiffSheetOpen(true);
+                      void refreshOverview();
+                    }}
+                  >
+                    {tx('chatDiffsChip', { n: diffCount })}
+                  </button>
+                )}
                 {queue.length > 0 && (
                   <button class="queue-pill" onClick={() => setActiveTab('activity')}>
                     {tx('composerQueuePill', { n: queue.length })}
@@ -2942,6 +3041,41 @@ export function App() {
                   </div>
                 ))
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {diffSheetOpen && (
+        <div class="backdrop sheet-wrap" onClick={() => setDiffSheetOpen(false)}>
+          <div class="sheet" style={{ maxHeight: '82vh', display: 'flex', flexDirection: 'column', gap: '10px' }} onClick={(e) => e.stopPropagation()}>
+            <div class="row-between">
+              <strong>{tx('chatDiffSheetTitle', { n: diffCount })}</strong>
+              <div class="row" style={{ gap: '6px' }}>
+                <button
+                  type="button"
+                  class="btn"
+                  style={{ height: '30px', padding: '0 9px', fontSize: '12px' }}
+                  onClick={() => {
+                    setDiffSheetOpen(false);
+                    setFilesMode('browse');
+                    setActiveTab('files');
+                  }}
+                >
+                  {tx('chatAllFilesLink')}
+                </button>
+                <button
+                  type="button"
+                  class="icon-btn"
+                  aria-label={tx('chatClose')}
+                  onClick={() => setDiffSheetOpen(false)}
+                >
+                  <IconClose />
+                </button>
+              </div>
+            </div>
+            <div style={{ overflowY: 'auto' }}>
+              {openDiff ? renderDiffDetail(openDiff) : renderDiffList()}
             </div>
           </div>
         </div>

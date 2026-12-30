@@ -6,6 +6,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Inline Chat action dock & diffs sheet:** approve/reject pending commands (`✓ Aprobar` / `Rechazar`) and track active task progress directly above the Chat composer without switching tabs; tap the **`Cambios (N)` / `Changes (N)`** chip inside Chat to review colored green/red diffs and approve/revert right in place.
 - **Live agent activity steps in chat** (`fs.watch` + `extractActivitySteps` in `host/server.mjs`): parses tool invocations, edited files, progress messages, thinking notes, warnings, and started MCP servers from VS Code `chatSessions/*.json` and serves them via `/api/overview` (`chatActivity`).
 - **Adaptive Lite / Full performance mode** (`src/perf.ts`, `Auto | Lite | Full` toggle in **Activity**): automatically detects low-end phones (`deviceMemory <= 4`, `hardwareConcurrency <= 4`, `saveData`, `prefers-reduced-motion`) to use a 10-turn DOM window, 6.5 s polling, collapsed steps, and reduced animations, while capable phones get a 40-turn window, 2.5 s polling, and auto-expanded live steps.
 - **Stable chat pinning & VS Code `/chat/new` sync:** pins each mobile session to its original VS Code `sessionId` (preventing other tabs from hijacking the view), persists the active session across reconnects, triggers `POST /api/chat/new` when starting a new VS Code chat from mobile, and only auto-scrolls when near the bottom (with a **Jump to latest** button when scrolled up).
@@ -14,6 +15,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Client-side EN localization for host-generated status, approval, alert, provider, and terminal labels.
 - Markdown rendering support for `*italic*`, horizontal rules (`---`), and tables in chat replies.
 - i18n parity and diff approve/reject tests in `src/i18n.test.ts` and `host/remote-control.test.mjs`.
+
+### Fixed
+- Serialized Git commands with a 20 s timeout and 2.5 s diff cache in `host/remote-control.mjs` to prevent `Timeout ejecutando git` on Windows when approving diffs during background polling; stripped trailing newlines so untracked files show accurate `+N` line counts.
+- Cleaned raw Markdown links (`[](file:///...)` → filename, `[text](url)` → text) and deduplicated consecutive identical steps in `extractActivitySteps()`.
 
 ### Changed
 - Rewrote public documentation (`README.md`, `README.es.md`, `companion-ext/README.md`, `docs/*.md`) in plain, direct prose and updated extension version references to `0.3.4`.
