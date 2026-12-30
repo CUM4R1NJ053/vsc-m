@@ -918,13 +918,13 @@ select {
 }
 
 .diff-line.add {
-  background: rgba(76, 195, 138, 0.14);
-  color: #a6f0cb;
+  background: rgba(76, 195, 138, 0.16);
+  color: #4ade80;
 }
 
 .diff-line.del {
-  background: rgba(229, 72, 77, 0.14);
-  color: #f9b8ba;
+  background: rgba(229, 72, 77, 0.16);
+  color: #f87171;
 }
 
 .diff-line.hunk {
@@ -1091,4 +1091,45 @@ select {
 .lang-btn.active {
   background: var(--raised);
   color: var(--text);
+}
+
+.md-hr {
+  border: none;
+  border-top: 1px solid var(--line-strong);
+  margin: 10px 0;
+}
+
+.md-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  margin: 6px 0 8px;
+}
+
+.md-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.md-table th,
+.md-table td {
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.md-table th {
+  background: var(--raised);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.banner-ok {
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(76, 195, 138, 0.45);
+  background: rgba(76, 195, 138, 0.12);
+  color: #86efac;
+  font-size: 12.5px;
 }

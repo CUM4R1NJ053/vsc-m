@@ -9,6 +9,7 @@ import type {
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
   addTaskComment,
+  approveFileDiff,
   cancelTurn,
   changeChatConfig,
   clearHostTerminal,
@@ -32,6 +33,7 @@ import {
   reduceChat,
   reduceSession,
   reduceTerminal,
+  rejectFileDiff,
   requestCommandApproval,
   sendTerminalInput,
   sendTurn,
@@ -50,6 +52,7 @@ import {
 import {
   detectInitialLang,
   LANG_STORAGE_KEY,
+  localizeHostText,
   localizeQueueError,
   t as tr,
   type Lang,
@@ -139,7 +142,7 @@ function readSavedModel(): { provider: string; modelId: string } {
 }
 
 function renderInline(line: string, keyPrefix: string) {
-  const parts = line.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+  const parts = line.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`|\*(?!\s)[^*\n]+?(?<!\s)\*)/g);
   return parts.map((part, idx) => {
     if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
       return <strong key={`${keyPrefix}-${idx}`}>{part.slice(2, -2)}</strong>;
@@ -147,8 +150,29 @@ function renderInline(line: string, keyPrefix: string) {
     if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
       return <code key={`${keyPrefix}-${idx}`}>{part.slice(1, -1)}</code>;
     }
+    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+      return <em key={`${keyPrefix}-${idx}`}>{part.slice(1, -1)}</em>;
+    }
     return part;
   });
+}
+
+function isTableRow(line: string): boolean {
+  const t = line.trim();
+  return t.startsWith('|') && t.endsWith('|') && t.length > 2;
+}
+
+function isTableDivider(line: string): boolean {
+  const t = line.trim();
+  return isTableRow(t) && /^\|[\s:-]+(?:\|[\s:-]+)*\|$/.test(t);
+}
+
+function splitTableCells(line: string): string[] {
+  return line
+    .trim()
+    .slice(1, -1)
+    .split('|')
+    .map((c) => c.trim());
 }
 
 function RichText({ text }: { text: string }) {
@@ -165,33 +189,76 @@ function RichText({ text }: { text: string }) {
           );
         }
         const lines = seg.split(/\r?\n/);
-        return lines.map((line, lIdx) => {
+        const nodes = [];
+        for (let lIdx = 0; lIdx < lines.length; lIdx += 1) {
+          const line = lines[lIdx];
           const trimmed = line.trim();
-          if (!trimmed) return null;
+          if (!trimmed) continue;
+          if (/^([-*_])\1{2,}$/.test(trimmed)) {
+            nodes.push(<hr key={`hr-${sIdx}-${lIdx}`} class="md-hr" />);
+            continue;
+          }
+          if (isTableRow(trimmed) && lIdx + 1 < lines.length && isTableDivider(lines[lIdx + 1])) {
+            const headers = splitTableCells(trimmed);
+            const rows: string[][] = [];
+            let rIdx = lIdx + 2;
+            while (rIdx < lines.length && isTableRow(lines[rIdx])) {
+              rows.push(splitTableCells(lines[rIdx]));
+              rIdx += 1;
+            }
+            nodes.push(
+              <div key={`tbl-${sIdx}-${lIdx}`} class="md-table-wrap">
+                <table class="md-table">
+                  <thead>
+                    <tr>
+                      {headers.map((h, hIdx) => (
+                        <th key={hIdx}>{renderInline(h, `th-${sIdx}-${lIdx}-${hIdx}`)}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((row, rowIdx) => (
+                      <tr key={rowIdx}>
+                        {row.map((cell, cIdx) => (
+                          <td key={cIdx}>{renderInline(cell, `td-${sIdx}-${lIdx}-${rowIdx}-${cIdx}`)}</td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            );
+            lIdx = rIdx - 1;
+            continue;
+          }
           if (trimmed.startsWith('> ')) {
-            return (
+            nodes.push(
               <blockquote key={`q-${sIdx}-${lIdx}`}>
                 {renderInline(trimmed.slice(2), `q-${sIdx}-${lIdx}`)}
               </blockquote>
             );
+            continue;
           }
           const headingMatch = /^#{1,6}\s+(.+)$/.exec(trimmed);
           if (headingMatch) {
-            return (
+            nodes.push(
               <h4 key={`h-${sIdx}-${lIdx}`} class="md-h">
                 {renderInline(headingMatch[1], `h-${sIdx}-${lIdx}`)}
               </h4>
             );
+            continue;
           }
           if (trimmed.startsWith('- ')) {
-            return (
+            nodes.push(
               <div key={`li-${sIdx}-${lIdx}`} class="md-li">
                 · {renderInline(trimmed.slice(2), `li-${sIdx}-${lIdx}`)}
               </div>
             );
+            continue;
           }
-          return <p key={`p-${sIdx}-${lIdx}`}>{renderInline(line, `p-${sIdx}-${lIdx}`)}</p>;
-        });
+          nodes.push(<p key={`p-${sIdx}-${lIdx}`}>{renderInline(line, `p-${sIdx}-${lIdx}`)}</p>);
+        }
+        return nodes;
       })}
     </div>
   );
@@ -307,7 +374,13 @@ export function App() {
     path: string;
     diff: string;
     truncated: boolean;
+    staged?: boolean;
+    untracked?: boolean;
+    additions?: number;
+    deletions?: number;
   } | null>(null);
+  const [confirmRejectDiff, setConfirmRejectDiff] = useState<string | null>(null);
+  const [diffNotice, setDiffNotice] = useState('');
   const [approvals, setApprovals] = useState<CommandApprovalItem[]>([]);
   const [tasks, setTasks] = useState<TaskPlanItem[]>([]);
   const [alerts, setAlerts] = useState<HostAlertItem[]>([]);
@@ -1134,14 +1207,64 @@ export function App() {
     const creds = activeCredsRef.current;
     if (!creds.url) return;
     setFilesLoading(true);
+    setConfirmRejectDiff(null);
+    setDiffNotice('');
     setErrorMsg('');
     try {
       const res = await fetchFileDiff(creds.url, creds.token, entry.path);
-      setOpenDiff({ path: res.path, diff: res.diff, truncated: res.truncated });
+      setOpenDiff({
+        path: res.path,
+        diff: res.diff,
+        truncated: res.truncated,
+        staged: res.staged ?? entry.staged,
+        untracked: res.untracked ?? entry.untracked,
+        additions: res.additions ?? entry.additions,
+        deletions: res.deletions ?? entry.deletions
+      });
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
     } finally {
       setFilesLoading(false);
+    }
+  };
+
+  const handleApproveDiff = async (relPath: string) => {
+    const creds = activeCredsRef.current;
+    if (!creds.url || rcBusy) return;
+    setRcBusy(true);
+    setErrorMsg('');
+    setConfirmRejectDiff(null);
+    try {
+      await approveFileDiff(creds.url, creds.token, relPath);
+      setOpenDiff((prev) => (prev && prev.path === relPath ? { ...prev, staged: true, untracked: false } : prev));
+      setDiffNotice(tx('filesApprovedNotice', { path: relPath }));
+      await refreshOverview();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setRcBusy(false);
+    }
+  };
+
+  const handleRejectDiff = async (relPath: string) => {
+    const creds = activeCredsRef.current;
+    if (!creds.url || rcBusy) return;
+    setRcBusy(true);
+    setErrorMsg('');
+    setConfirmRejectDiff(null);
+    try {
+      const res = await rejectFileDiff(creds.url, creds.token, relPath);
+      setOpenDiff(null);
+      setDiffNotice(
+        res.untracked
+          ? tx('filesUnstagedNotice', { path: relPath })
+          : tx('filesRejectedNotice', { path: relPath })
+      );
+      await refreshOverview();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setRcBusy(false);
     }
   };
 
@@ -1604,7 +1727,13 @@ export function App() {
             openDiff ? (
               <div class="stack">
                 <div class="row-between">
-                  <button class="btn" onClick={() => setOpenDiff(null)}>
+                  <button
+                    class="btn"
+                    onClick={() => {
+                      setConfirmRejectDiff(null);
+                      setOpenDiff(null);
+                    }}
+                  >
                     <IconChevronLeft size={16} />
                     <span>{tx('filesBack')}</span>
                   </button>
@@ -1612,14 +1741,28 @@ export function App() {
                     {tx('filesAskAdjust')}
                   </button>
                 </div>
-                <span class="mono muted" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {openDiff.path}
-                </span>
+                <div class="row-between" style={{ gap: '6px' }}>
+                  <span class="mono muted" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0, flex: 1 }}>
+                    {openDiff.path}
+                  </span>
+                  <span class="row" style={{ gap: '5px', flexShrink: 0 }}>
+                    {openDiff.staged && (
+                      <span class="sync-badge synced">{tx('filesStagedTag')}</span>
+                    )}
+                    {(openDiff.additions ?? 0) > 0 && (
+                      <span class="diff-stat-add">+{openDiff.additions}</span>
+                    )}
+                    {(openDiff.deletions ?? 0) > 0 && (
+                      <span class="diff-stat-del">-{openDiff.deletions}</span>
+                    )}
+                  </span>
+                </div>
+                {diffNotice && <div class="banner-ok">{diffNotice}</div>}
                 {openDiff.truncated && (
                   <div class="banner-warn">{tx('filesDiffTruncated')}</div>
                 )}
                 <div class="diff-box">
-                  {openDiff.diff.split(/\r?\n/).map((line, i) => {
+                  {localizeHostText(lang, openDiff.diff).split(/\r?\n/).map((line, i) => {
                     const cls = line.startsWith('+++') || line.startsWith('---') || line.startsWith('diff ') || line.startsWith('index ')
                       ? 'meta'
                       : line.startsWith('@@')
@@ -1636,17 +1779,65 @@ export function App() {
                     );
                   })}
                 </div>
+                {confirmRejectDiff === openDiff.path ? (
+                  <div class="card" style={{ borderColor: 'rgba(229, 72, 77, 0.5)', gap: '8px' }}>
+                    <span style={{ fontSize: '12.5px', color: 'var(--text)' }}>
+                      {tx('filesRejectConfirm')}
+                    </span>
+                    <div class="row">
+                      <button
+                        class="btn danger"
+                        style={{ flex: 1 }}
+                        disabled={rcBusy}
+                        onClick={() => void handleRejectDiff(openDiff.path)}
+                      >
+                        {tx('filesRejectYes')}
+                      </button>
+                      <button
+                        class="btn"
+                        style={{ flex: 1 }}
+                        disabled={rcBusy}
+                        onClick={() => setConfirmRejectDiff(null)}
+                      >
+                        {tx('filesCancel')}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div class="row">
+                    <button
+                      class="btn approve"
+                      style={{ flex: 1 }}
+                      disabled={rcBusy || Boolean(openDiff.staged && !openDiff.untracked)}
+                      onClick={() => void handleApproveDiff(openDiff.path)}
+                    >
+                      {openDiff.staged ? `✓ ${tx('filesStagedTag')}` : tx('filesApprove')}
+                    </button>
+                    <button
+                      class="btn danger"
+                      style={{ flex: 1 }}
+                      disabled={rcBusy}
+                      onClick={() => setConfirmRejectDiff(openDiff.path)}
+                    >
+                      {tx('filesReject')}
+                    </button>
+                  </div>
+                )}
               </div>
             ) : diffError ? (
               <div class="card">
                 <p class="muted">{diffError}</p>
               </div>
             ) : diffFiles.length === 0 ? (
-              <div class="card">
-                <p class="muted">{tx('filesCleanGit')}</p>
+              <div class="stack">
+                {diffNotice && <div class="banner-ok">{diffNotice}</div>}
+                <div class="card">
+                  <p class="muted">{tx('filesCleanGit')}</p>
+                </div>
               </div>
             ) : (
               <div class="stack" style={{ gap: '6px' }}>
+                {diffNotice && <div class="banner-ok">{diffNotice}</div>}
                 {diffFiles.map((entry) => (
                   <button
                     key={entry.path}
@@ -1667,6 +1858,7 @@ export function App() {
                       <span class="risk-pill high">{tx('filesBlockedTag')}</span>
                     ) : (
                       <span class="row" style={{ gap: '5px', flexShrink: 0 }}>
+                        {entry.staged && <span class="sync-badge synced">{tx('filesStagedTag')}</span>}
                         {entry.additions > 0 && <span class="diff-stat-add">+{entry.additions}</span>}
                         {entry.deletions > 0 && <span class="diff-stat-del">-{entry.deletions}</span>}
                         {entry.untracked && (
@@ -1834,7 +2026,7 @@ export function App() {
                 <div class="banner-warn">{tx('termTruncated')}</div>
               )}
               <pre ref={termEndRef} class="term-screen">
-                {terminalOutput.text ||
+                {localizeHostText(lang, terminalOutput.text) ||
                   (terminalBusy ? tx('termStarting') : tx('termReadyHint'))}
               </pre>
               <div class="term-quick-row">
@@ -2053,7 +2245,7 @@ export function App() {
                   return (
                     <div key={task.id} class="card">
                       <div class="row-between">
-                        <strong style={{ fontSize: '13.5px' }}>{task.title}</strong>
+                        <strong style={{ fontSize: '13.5px' }}>{localizeHostText(lang, task.title)}</strong>
                         <span class={`sync-badge ${task.status === 'done' || task.status === 'working' ? 'synced' : ''}`}>
                           {statusLabel}
                         </span>
@@ -2064,7 +2256,7 @@ export function App() {
                           style={{ width: `${Math.max(4, task.progress)}%` }}
                         />
                       </div>
-                      {task.detail && <p class="muted">{task.detail}</p>}
+                      {task.detail && <p class="muted">{localizeHostText(lang, task.detail)}</p>}
                       {task.steps.length > 0 && (
                         <div class="step-list">
                           {task.steps.map((s, idx) => (
@@ -2078,7 +2270,7 @@ export function App() {
                                       ? '▸'
                                       : `${idx + 1})`}
                               </span>
-                              <span>{s.label}</span>
+                              <span>{localizeHostText(lang, s.label)}</span>
                             </div>
                           ))}
                         </div>
@@ -2137,12 +2329,12 @@ export function App() {
               {agents.map((agent) => (
                 <div key={agent.provider} class="card">
                   <div class="row-between">
-                    <strong>{agent.displayName}</strong>
+                    <strong>{localizeHostText(lang, agent.displayName)}</strong>
                     <span class="mono muted" style={{ fontSize: '11px' }}>
                       {providerBadge(agent.provider, lang)}
                     </span>
                   </div>
-                  {agent.description && <p class="muted">{agent.description}</p>}
+                  {agent.description && <p class="muted">{localizeHostText(lang, agent.description)}</p>}
                   <div class="row-between">
                     <span class="mono muted" style={{ fontSize: '11.5px' }}>
                       {agent.models.length}{' '}
@@ -2225,10 +2417,10 @@ export function App() {
                   <div key={a.provider} class="list-row" style={{ cursor: 'default', padding: '6px 8px' }}>
                     <div style={{ minWidth: 0 }}>
                       <div style={{ fontSize: '13.5px', fontWeight: 500 }}>
-                        {a.displayName} ({a.models.length})
+                        {localizeHostText(lang, a.displayName)} ({a.models.length})
                       </div>
                       <div class="muted" style={{ fontSize: '12px' }}>
-                        {a.description}
+                        {localizeHostText(lang, a.description)}
                       </div>
                     </div>
                   </div>
@@ -2296,8 +2488,8 @@ export function App() {
               <div class="stack" style={{ gap: '4px', marginTop: '4px' }}>
                 {alerts.slice(-5).reverse().map((a) => (
                   <div key={a.id} class="comment-bubble">
-                    <strong style={{ color: 'var(--text)' }}>{a.title}</strong>
-                    <div>{a.body}</div>
+                    <strong style={{ color: 'var(--text)' }}>{localizeHostText(lang, a.title)}</strong>
+                    <div>{localizeHostText(lang, a.body)}</div>
                   </div>
                 ))}
               </div>
@@ -2556,7 +2748,7 @@ export function App() {
                 pickerGroups.map(({ agent, favorites, others }) => (
                   <div key={agent.provider} class="stack" style={{ gap: '4px', marginBottom: '8px' }}>
                     <p class="section-label" style={{ padding: '4px 6px 0' }}>
-                      {agent.displayName.toUpperCase()} ({agent.models.length}) ·{' '}
+                      {localizeHostText(lang, agent.displayName).toUpperCase()} ({agent.models.length}) ·{' '}
                       {providerSectionTag(agent.provider, lang)}
                     </p>
                     {favorites.map((m) => {

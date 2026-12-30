@@ -6,8 +6,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Approve / revert code diffs** (`POST /api/diffs/approve` and `POST /api/diffs/reject`): stage (`git add`) or revert changes (with 2-tap confirmation, safe unstaging for newly added files, single-file unlink for untracked files, directory/symlink refusal, and secret/traversal blocking). Displays `+N`/`-N` totals and `STAGED` / `APROBADO` badges in `Archivos → Cambios`.
 - **Language switcher (ES / EN)** in the mobile app (`src/i18n.ts` with `ES | EN` toggle in Connect, Drawer, and Activity) and in the VS Code extension (`vscMobileBridge.language` = `auto` / `es` / `en`, command `vscMobileBridge.toggleLanguage`, bumped to `0.3.4`).
-- i18n parity and fallback tests in `src/i18n.test.ts`.
+- Client-side EN localization for host-generated status, approval, alert, provider, and terminal labels.
+- Markdown rendering support for `*italic*`, horizontal rules (`---`), and tables in chat replies.
+- i18n parity and diff approve/reject tests in `src/i18n.test.ts` and `host/remote-control.test.mjs`.
 
 ### Changed
 - Rewrote public documentation (`README.md`, `README.es.md`, `companion-ext/README.md`, `docs/*.md`) in plain, direct prose and updated extension version references to `0.3.4`.

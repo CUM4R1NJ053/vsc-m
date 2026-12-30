@@ -444,6 +444,10 @@ export interface FileDiffResponse {
   ok: boolean;
   path: string;
   status: string;
+  staged?: boolean;
+  untracked?: boolean;
+  additions?: number;
+  deletions?: number;
   diff: string;
   truncated: boolean;
   error?: string;
@@ -568,6 +572,28 @@ export function fetchFileDiff(
     token,
     `/api/diffs/file?path=${encodeURIComponent(relPath)}`
   );
+}
+
+export function approveFileDiff(
+  wsBaseUrl: string,
+  token: string,
+  relPath: string
+): Promise<{ ok: boolean; path: string; staged: boolean }> {
+  return hostApiRequest(wsBaseUrl, token, '/api/diffs/approve', {
+    method: 'POST',
+    body: JSON.stringify({ path: relPath })
+  });
+}
+
+export function rejectFileDiff(
+  wsBaseUrl: string,
+  token: string,
+  relPath: string
+): Promise<{ ok: boolean; path: string; discarded: boolean; removed: boolean; untracked?: boolean }> {
+  return hostApiRequest(wsBaseUrl, token, '/api/diffs/reject', {
+    method: 'POST',
+    body: JSON.stringify({ path: relPath })
+  });
 }
 
 export function requestCommandApproval(

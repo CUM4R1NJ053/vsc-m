@@ -1,16 +1,19 @@
 import { execFileSync } from 'node:child_process';
 import http from 'node:http';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  approveFileDiff,
   assessCommandRisk,
   createAlertStore,
   createApprovalStore,
   createTaskPlanStore,
   getFileDiff,
-  getWorkspaceDiffs
+  getWorkspaceDiffs,
+  rejectFileDiff
 } from './remote-control.mjs';
 import { startLocalHost } from './server.mjs';
 
@@ -58,10 +61,43 @@ describe('workspace diffs', () => {
       const traversal = await getFileDiff(dir, '../outside.txt', { blockedRe: BLOCKED_RE });
       expect(traversal.ok).toBe(false);
       expect(traversal.status).toBe(400);
+
+      // Approve (stage) app.txt
+      const approved = await approveFileDiff(dir, 'app.txt', { blockedRe: BLOCKED_RE });
+      expect(approved).toMatchObject({ ok: true, path: 'app.txt', staged: true });
+      const afterApprove = await getFileDiff(dir, 'app.txt', { blockedRe: BLOCKED_RE });
+      expect(afterApprove).toMatchObject({ ok: true, staged: true, additions: 2, deletions: 1 });
+
+      // Block approve/reject on secrets and traversal
+      expect((await approveFileDiff(dir, '.env', { blockedRe: BLOCKED_RE })).status).toBe(403);
+      expect((await rejectFileDiff(dir, '.env', { blockedRe: BLOCKED_RE })).status).toBe(403);
+      expect((await rejectFileDiff(dir, '../outside.txt', { blockedRe: BLOCKED_RE })).status).toBe(400);
+
+      // Reject (revert) tracked modified+staged file back to HEAD
+      const reverted = await rejectFileDiff(dir, 'app.txt', { blockedRe: BLOCKED_RE });
+      expect(reverted).toMatchObject({ ok: true, discarded: true, removed: false });
+      const afterRevertSummary = await getWorkspaceDiffs(dir, { blockedRe: BLOCKED_RE });
+      expect(afterRevertSummary.files.some((f) => f.path === 'app.txt')).toBe(false);
+
+      // Newly staged untracked file: reject unstages cleanly instead of failing checkout
+      await approveFileDiff(dir, 'notes.txt', { blockedRe: BLOCKED_RE });
+      const unstaged = await rejectFileDiff(dir, 'notes.txt', { blockedRe: BLOCKED_RE });
+      expect(unstaged).toMatchObject({ ok: true, discarded: true, untracked: true });
+
+      // Reject untracked regular file removes it; untracked directory is refused (400)
+      const removed = await rejectFileDiff(dir, 'notes.txt', { blockedRe: BLOCKED_RE });
+      expect(removed).toMatchObject({ ok: true, discarded: true, removed: true });
+      expect(existsSync(path.join(dir, 'notes.txt'))).toBe(false);
+
+      await mkdir(path.join(dir, 'newdir'));
+      await writeFile(path.join(dir, 'newdir', 'a.txt'), 'hi\n', 'utf8');
+      const dirRefused = await rejectFileDiff(dir, 'newdir', { blockedRe: BLOCKED_RE });
+      expect(dirRefused.ok).toBe(false);
+      expect(dirRefused.status).toBe(400);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
-  });
+  }, 15_000);
 });
 
 describe('command approvals, task plans, and alerts', () => {

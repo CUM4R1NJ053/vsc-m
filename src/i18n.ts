@@ -98,6 +98,15 @@ const ES = {
   filesCleanGit: 'Sin cambios pendientes en Git. El árbol de trabajo está limpio.',
   filesBlockedTag: 'BLOQ',
   filesUntrackedTag: 'nuevo',
+  filesStagedTag: 'APROBADO',
+  filesApprove: '✓ Aprobar cambio',
+  filesReject: 'Descartar',
+  filesRejectConfirm: '¿Revertir los cambios de este archivo? No se puede deshacer.',
+  filesRejectYes: 'Sí, descartar',
+  filesCancel: 'Cancelar',
+  filesApprovedNotice: 'Cambio aprobado (git add): {path}',
+  filesRejectedNotice: 'Cambio descartado: {path}',
+  filesUnstagedNotice: 'Archivo nuevo quitado de stage (sigue sin seguimiento): {path}',
   filesDiffBlockedErr: 'Diff bloqueado por seguridad: {path}',
   filesAskAdjustPrompt: 'Revisa los cambios en {path} y dime si conviene ajustar algo o si está listo.',
   filesOpenSessionHint: 'Abre o crea una conversación para enlazar el directorio de trabajo.',
@@ -153,7 +162,7 @@ const ES = {
   taskError: 'ERROR',
   commentAuthorMobile: 'Yo: ',
   commentAuthorHost: 'PC: ',
-  commentPlaceholder: 'Comentar plan (ej. "primero las pruebas")',
+  commentPlaceholder: 'Comentar plan…',
   commentSend: 'Enviar',
   commentForwardCheck: 'Enviar comentario también al chat de VS Code',
   commentNotForwarded: 'Comentario guardado en el plan (el puente VS Code no respondió para reenviarlo).',
@@ -314,6 +323,15 @@ const EN: Record<TranslationKey, string> = {
   filesCleanGit: 'No pending Git changes. Working tree is clean.',
   filesBlockedTag: 'LOCK',
   filesUntrackedTag: 'new',
+  filesStagedTag: 'STAGED',
+  filesApprove: '✓ Approve change',
+  filesReject: 'Revert',
+  filesRejectConfirm: 'Revert changes in this file? This cannot be undone.',
+  filesRejectYes: 'Yes, revert',
+  filesCancel: 'Cancel',
+  filesApprovedNotice: 'Change approved (git add): {path}',
+  filesRejectedNotice: 'Change reverted: {path}',
+  filesUnstagedNotice: 'New file unstaged (kept untracked): {path}',
   filesDiffBlockedErr: 'Diff blocked for security: {path}',
   filesAskAdjustPrompt: 'Review the changes in {path} and tell me if anything should be adjusted.',
   filesOpenSessionHint: 'Open or create a conversation to attach the working directory.',
@@ -369,7 +387,7 @@ const EN: Record<TranslationKey, string> = {
   taskError: 'ERROR',
   commentAuthorMobile: 'Me: ',
   commentAuthorHost: 'PC: ',
-  commentPlaceholder: 'Comment on plan (e.g. "run tests first")',
+  commentPlaceholder: 'Comment on plan…',
   commentSend: 'Send',
   commentForwardCheck: 'Also send comment to VS Code chat',
   commentNotForwarded: 'Comment saved on plan (VS Code bridge did not respond to forward it).',
@@ -473,4 +491,87 @@ export function localizeQueueError(lang: Lang, error?: string): string {
   const fullMatch = error.match(/^Cola llena \(máximo (\d+) elementos\)\.$/);
   if (fullMatch) return `Queue full (max ${fullMatch[1]} items).`;
   return error;
+}
+
+const HOST_EXACT_EN: Record<string, string> = {
+  'Comando propuesto por el agente': 'Command proposed by agent',
+  'Esperando tu aprobación en el teléfono': 'Waiting for your approval on mobile',
+  'Ejecutar y reportar resultado': 'Run and report result',
+  'Aprobado desde el teléfono': 'Approved from mobile',
+  'Ejecutando en tu PC': 'Running on your PC',
+  'Ejecutado correctamente': 'Executed successfully',
+  'Rechazado por ti': 'Rejected by you',
+  'No ejecutado': 'Not executed',
+  'Rechazado desde el teléfono.': 'Rejected from mobile.',
+  'Ejecutando comando aprobado…': 'Running approved command…',
+  'Terminó OK (exit 0).': 'Finished OK (exit 0).',
+  'Expiró sin respuesta desde el teléfono.': 'Expired without mobile response.',
+  'Mensaje enviado a VS Code': 'Message sent to VS Code',
+  'Agente trabajando en tu PC': 'Agent working on your PC',
+  'Recibir respuesta y resumen': 'Receive reply and summary',
+  'Respuesta recibida': 'Reply received',
+  'Respuesta completada en VS Code.': 'Reply completed in VS Code.',
+  'Error en VS Code': 'VS Code error',
+  'Revisar en PC o móvil': 'Review on PC or mobile',
+  'Cancelado desde el teléfono.': 'Cancelled from mobile.',
+  'Sigue esperando respuesta en VS Code.': 'Still waiting for a reply in VS Code.',
+  'En cola pendientes de VS Code': 'Queued for VS Code',
+  'Tarea enviada a pendientes': 'Task sent to pending queue',
+  'Worker de VS Code tomando tarea': 'VS Code worker picking up task',
+  'Resultado recibido': 'Result received',
+  'Ejecutada por worker': 'Executed by worker',
+  'Completada por el worker.': 'Completed by worker.',
+  'Fallida sin detalle.': 'Failed without details.',
+  'Completada': 'Completed',
+  'Falló': 'Failed',
+  '⚠️ Aprobación requerida': '⚠️ Approval required',
+  '✅ Tarea terminada': '✅ Task completed',
+  '⚠️ Necesito tu ayuda': '⚠️ Needs your help',
+  '⚠️ Prueba: necesito tu ayuda': '⚠️ Test: needs your help',
+  '✅ Prueba: tarea terminada': '✅ Test: task completed',
+  'Las alertas de VSC Mobile están funcionando correctamente.': 'VSC Mobile alerts are working properly.',
+  'VS Code (sincronizado)': 'VS Code (synced)',
+  'VS Code · Cola agente-vsc': 'VS Code · agente-vsc queue',
+  'FreeLLMAPI (directo)': 'FreeLLMAPI (direct)',
+  'Eco local (dev)': 'Local echo (dev)',
+  'Envía la tarea a la cola global de VS Code (hermes.agente-vsc) y devuelve el resultado al completar.':
+    'Sends the task to the global VS Code queue (hermes.agente-vsc) and returns the result.',
+  'Agente simulado en Node 22 para probar streaming, cancelación y cola offline.':
+    'Simulated Node 22 agent for testing streaming, cancellation, and offline queue.',
+  '(archivo binario nuevo)': '(new binary file)',
+  '(sin cambios de texto para mostrar)': '(no text changes to display)',
+  '(directorio nuevo sin seguimiento; ábrelo en Explorar o revisa archivos individuales)':
+    '(new untracked directory; open it in Browse or inspect individual files)',
+  '@@ nuevo archivo @@': '@@ new file @@'
+};
+
+export function localizeHostText(lang: Lang, text?: string): string {
+  if (!text || lang === 'es') return text || '';
+  if (HOST_EXACT_EN[text]) return HOST_EXACT_EN[text];
+
+  let m: RegExpMatchArray | null;
+  if ((m = text.match(/^Ejecutar:\s*(.+)$/s))) return `Run: ${m[1]}`;
+  if ((m = text.match(/^Aprobación expirada:\s*(.+)$/s))) return `Approval expired: ${m[1]}`;
+  if ((m = text.match(/^Quiere ejecutar:\s*(.+)$/s))) return `Wants to run: ${m[1]}`;
+  if ((m = text.match(/^Directorio:\s*(.+)$/s))) return `Directory: ${m[1]}`;
+  if ((m = text.match(/^Rechazado:\s*(.+)$/s))) return `Rejected: ${m[1]}`;
+  if ((m = text.match(/^Salió con código (-?\d+)\.$/))) return `Exited with code ${m[1]}.`;
+  if ((m = text.match(/^Falló \(exit (-?\d+)\)$/))) return `Failed (exit ${m[1]})`;
+  if ((m = text.match(/^Enviado a VS Code \((.+)\)$/))) return `Sent to VS Code (${m[1]})`;
+  if ((m = text.match(/^Plan listo para revisar:\s*(.+)$/s))) return `Plan ready for review: ${m[1]}`;
+  if ((m = text.match(/^Tomada por (.+)$/))) return `Picked up by ${m[1]}`;
+  if ((m = text.match(/^En curso \((.+)\)$/))) return `In progress (${m[1]})`;
+  if ((m = text.match(/^Puente en vivo conectado \((.+)\)\. Reutiliza el mismo chat, modelo y terminal en ambos lados\.$/))) {
+    return `Live bridge connected (${m[1]}). Reuses the same chat, model, and terminal on both sides.`;
+  }
+  if ((m = text.match(/^Mismo chat y modelo sincronizados con VS Code(.*)\. Recarga VS Code una vez \(Ctrl\+Shift\+P → Developer: Reload Window\) para activar el puente\.$/))) {
+    return `Same chat and model synced with VS Code${m[1]}. Reload VS Code once (Ctrl+Shift+P → Developer: Reload Window) to enable the bridge.`;
+  }
+  if ((m = text.match(/^Router local de modelos \((\d+) disponibles desde tu config de VS Code\)\. Chat directo sin enviar a VS Code\.$/))) {
+    return `Local model router (${m[1]} available from your VS Code config). Direct chat without sending to VS Code.`;
+  }
+  return text.replace(
+    /\[Enlazado a la terminal de VS Code · ([^\]]+)\]/g,
+    '[Linked to VS Code terminal · $1]'
+  );
 }

@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { lstat, readFile, unlink } from 'node:fs/promises';
 import path from 'node:path';
 
 const DEFAULT_MAX_DIFF_BYTES = 65_536;
@@ -160,43 +160,161 @@ export async function getFileDiff(
   const statusRes = await runGit(workspaceDir, ['status', '--porcelain=v1', '--', target.rel]);
   const line = statusRes.stdout.split(/\r?\n/).find(Boolean) || '';
   const xy = line.slice(0, 2);
+  const staged = xy.length >= 2 && xy[0] !== ' ' && xy[0] !== '?';
+  const untracked = xy === '??';
 
-  if (xy === '??') {
+  if (untracked) {
     if (!existsSync(target.full)) {
       return { ok: false, status: 404, error: 'Archivo no encontrado.' };
     }
+    const st = await lstat(target.full);
+    if (st.isDirectory()) {
+      return {
+        ok: true,
+        path: target.rel,
+        status: '??',
+        staged: false,
+        untracked: true,
+        additions: 0,
+        deletions: 0,
+        diff: '(directorio nuevo sin seguimiento; ábrelo en Explorar o revisa archivos individuales)',
+        truncated: false
+      };
+    }
     const raw = await readFile(target.full);
     if (raw.includes(0)) {
-      return { ok: true, path: target.rel, status: '??', diff: '(archivo binario nuevo)', truncated: false };
+      return {
+        ok: true,
+        path: target.rel,
+        status: '??',
+        staged: false,
+        untracked: true,
+        additions: 0,
+        deletions: 0,
+        diff: '(archivo binario nuevo)',
+        truncated: false
+      };
     }
     const truncated = raw.length > maxBytes;
     const text = raw.subarray(0, maxBytes).toString('utf8');
+    const contentLines = text.split(/\r?\n/);
     const diffLines = [
       `--- /dev/null`,
       `+++ b/${target.rel}`,
       `@@ nuevo archivo @@`,
-      ...text.split(/\r?\n/).map((l) => `+${l}`)
+      ...contentLines.map((l) => `+${l}`)
     ].join('\n');
-    return { ok: true, path: target.rel, status: '??', diff: diffLines, truncated };
+    return {
+      ok: true,
+      path: target.rel,
+      status: '??',
+      staged: false,
+      untracked: true,
+      additions: contentLines.length,
+      deletions: 0,
+      diff: diffLines,
+      truncated
+    };
   }
 
   let diffRes = await runGit(workspaceDir, ['diff', 'HEAD', '--', target.rel]);
   if (!diffRes.ok || !diffRes.stdout.trim()) {
     const unstaged = await runGit(workspaceDir, ['diff', '--', target.rel]);
-    const staged = await runGit(workspaceDir, ['diff', '--cached', '--', target.rel]);
-    const merged = [staged.stdout.trim(), unstaged.stdout.trim()].filter(Boolean).join('\n');
+    const stagedDiff = await runGit(workspaceDir, ['diff', '--cached', '--', target.rel]);
+    const merged = [stagedDiff.stdout.trim(), unstaged.stdout.trim()].filter(Boolean).join('\n');
     diffRes = { ok: true, stdout: merged };
   }
   const fullDiff = diffRes.stdout || '';
   const truncated = Buffer.byteLength(fullDiff, 'utf8') > maxBytes;
   const diff = truncated ? Buffer.from(fullDiff, 'utf8').subarray(0, maxBytes).toString('utf8') : fullDiff;
+  let additions = 0;
+  let deletions = 0;
+  for (const dl of fullDiff.split(/\r?\n/)) {
+    if (dl.startsWith('+') && !dl.startsWith('+++')) additions += 1;
+    else if (dl.startsWith('-') && !dl.startsWith('---')) deletions += 1;
+  }
   return {
     ok: true,
     path: target.rel,
     status: xy.trim() || 'M',
+    staged,
+    untracked: false,
+    additions,
+    deletions,
     diff: diff || '(sin cambios de texto para mostrar)',
     truncated
   };
+}
+
+export async function approveFileDiff(workspaceDir, relPath, { blockedRe } = {}) {
+  const target = resolveSafeWorkspacePath(workspaceDir, relPath, blockedRe);
+  if (!target) {
+    return { ok: false, status: 400, error: 'Ruta de archivo inválida.' };
+  }
+  if (target.blocked) {
+    return { ok: false, status: 403, error: `Cambio bloqueado por seguridad: ${path.basename(target.rel)}` };
+  }
+  const statusRes = await runGit(workspaceDir, ['status', '--porcelain=v1', '--', target.rel]);
+  const line = statusRes.stdout.split(/\r?\n/).find(Boolean) || '';
+  if (!line) {
+    return { ok: false, status: 404, error: 'No hay cambios pendientes para este archivo.' };
+  }
+  const addRes = await runGit(workspaceDir, ['add', '--', target.rel]);
+  if (!addRes.ok) {
+    return { ok: false, status: 400, error: addRes.stderr.trim() || 'No se pudo aprobar (stage) el cambio.' };
+  }
+  return { ok: true, path: target.rel, staged: true };
+}
+
+export async function rejectFileDiff(workspaceDir, relPath, { blockedRe } = {}) {
+  const target = resolveSafeWorkspacePath(workspaceDir, relPath, blockedRe);
+  if (!target) {
+    return { ok: false, status: 400, error: 'Ruta de archivo inválida.' };
+  }
+  if (target.blocked) {
+    return { ok: false, status: 403, error: `Cambio bloqueado por seguridad: ${path.basename(target.rel)}` };
+  }
+  const statusRes = await runGit(workspaceDir, ['status', '--porcelain=v1', '--', target.rel]);
+  const line = statusRes.stdout.split(/\r?\n/).find(Boolean) || '';
+  if (!line) {
+    return { ok: false, status: 404, error: 'No hay cambios pendientes para este archivo.' };
+  }
+  const xy = line.slice(0, 2);
+
+  if (xy === '??') {
+    if (!existsSync(target.full)) {
+      return { ok: false, status: 404, error: 'Archivo no encontrado.' };
+    }
+    const st = await lstat(target.full);
+    if (st.isSymbolicLink() || st.isDirectory()) {
+      return {
+        ok: false,
+        status: 400,
+        error: 'Por seguridad solo se descartan archivos individuales; los directorios nuevos deben borrarse manualmente.'
+      };
+    }
+    await unlink(target.full);
+    return { ok: true, path: target.rel, discarded: true, removed: true };
+  }
+
+  // Newly staged file with no HEAD entry yet: unstage instead of failing checkout.
+  if (xy[0] === 'A') {
+    const resetRes = await runGit(workspaceDir, ['reset', 'HEAD', '--', target.rel]);
+    if (!resetRes.ok) {
+      return { ok: false, status: 400, error: resetRes.stderr.trim() || 'No se pudo quitar de stage el archivo nuevo.' };
+    }
+    return { ok: true, path: target.rel, discarded: true, removed: false, untracked: true };
+  }
+
+  const checkoutRes = await runGit(workspaceDir, ['checkout', 'HEAD', '--', target.rel]);
+  if (!checkoutRes.ok) {
+    return {
+      ok: false,
+      status: 400,
+      error: checkoutRes.stderr.trim() || 'No se pudo revertir el cambio en Git.'
+    };
+  }
+  return { ok: true, path: target.rel, discarded: true, removed: false };
 }
 
 function normalizeNtfyUrl(raw) {
@@ -685,6 +803,20 @@ export async function handleRemoteApi({
     if (req.method === 'GET' && urlPath === '/api/diffs/file') {
       const relPath = searchParams.get('path') || '';
       const result = await getFileDiff(workspaceDir, relPath, { blockedRe });
+      sendJson(res, result.ok ? 200 : (result.status || 400), result);
+      return true;
+    }
+
+    if (req.method === 'POST' && urlPath === '/api/diffs/approve') {
+      const body = await readJsonBody(req);
+      const result = await approveFileDiff(workspaceDir, body.path || '', { blockedRe });
+      sendJson(res, result.ok ? 200 : (result.status || 400), result);
+      return true;
+    }
+
+    if (req.method === 'POST' && urlPath === '/api/diffs/reject') {
+      const body = await readJsonBody(req);
+      const result = await rejectFileDiff(workspaceDir, body.path || '', { blockedRe });
       sendJson(res, result.ok ? 200 : (result.status || 400), result);
       return true;
     }

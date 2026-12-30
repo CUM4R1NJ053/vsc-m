@@ -3,6 +3,7 @@ import {
   DICTIONARIES,
   LANG_STORAGE_KEY,
   detectInitialLang,
+  localizeHostText,
   localizeQueueError,
   t,
   type LangStorageLike
@@ -66,5 +67,18 @@ describe('i18n', () => {
     expect(
       localizeQueueError('en', 'La app se cerró antes de confirmar el envío.')
     ).toBe('The app closed before confirming delivery.');
+  });
+
+  it('localizes known host-generated strings into English', () => {
+    expect(localizeHostText('es', 'Ejecutar: git status')).toBe('Ejecutar: git status');
+    expect(localizeHostText('en', 'Ejecutar: git status')).toBe('Run: git status');
+    expect(localizeHostText('en', '⚠️ Aprobación requerida')).toBe('⚠️ Approval required');
+    expect(localizeHostText('en', 'Comando propuesto por el agente')).toBe(
+      'Command proposed by agent'
+    );
+    expect(localizeHostText('en', 'VS Code (sincronizado)')).toBe('VS Code (synced)');
+    expect(
+      localizeHostText('en', '[Enlazado a la terminal de VS Code · PowerShell Extension]')
+    ).toBe('[Linked to VS Code terminal · PowerShell Extension]');
   });
 });
